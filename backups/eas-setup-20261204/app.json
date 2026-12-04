@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "seferi",
+    "slug": "seferi",
+    "scheme": "seferi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Sefer öncesi ve sonrası araç fotoğrafı çekmek için kamera izni gereklidir."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Canlı sürüş konumu ve hız takibi için konum izni gereklidir.",
+          "locationAlwaysAndWhenInUsePermission": "Aktif sefer sırasında uygulama arka plandayken de şirket yöneticisinin canlı konumu görebilmesi için konum izni gereklidir.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#35E0E8",
+          "defaultChannel": "fleet-default"
+        }
+      ],
+      "expo-router",
+      "expo-splash-screen"
+    ],
+    "android": {
+      "permissions": [
+        "CAMERA",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    }
+  }
+}

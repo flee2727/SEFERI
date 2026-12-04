@@ -1,0 +1,127 @@
+import {
+  collection,
+  deleteField,
+  doc,
+  onSnapshot,
+  query,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+
+import { db } from '../../firebase';
+import type { Vehicle } from '../types';
+
+const vehicleStatuses = new Set(['idle', 'active', 'maintenance']);
+
+function mapVehicle(id: string, data: Record<string, unknown>): Vehicle | null {
+  if (
+    typeof data.plate !== 'string' || typeof data.brand !== 'string' ||
+    typeof data.model !== 'string' || typeof data.type !== 'string' ||
+    typeof data.coldChain !== 'boolean' || typeof data.odometerKm !== 'number' ||
+    typeof data.fuelConsumption !== 'number' || !vehicleStatuses.has(String(data.status)) ||
+    typeof data.maintenanceDue !== 'string' || typeof data.inspectionDue !== 'string' ||
+    typeof data.insuranceDue !== 'string' || typeof data.createdAt !== 'string'
+  ) return null;
+
+  return {
+    id,
+    plate: data.plate,
+    brand: data.brand,
+    model: data.model,
+    type: data.type,
+    driverId: typeof data.driverId === 'string' ? data.driverId : undefined,
+    driverName: typeof data.driverName === 'string' ? data.driverName : undefined,
+    coldChain: data.coldChain,
+    odometerKm: data.odometerKm,
+    status: data.status as Vehicle['status'],
+    maintenanceDue: data.maintenanceDue,
+    inspectionDue: data.inspectionDue,
+    insuranceDue: data.insuranceDue,
+    fuelConsumption: data.fuelConsumption,
+    createdAt: data.createdAt,
+  };
+}
+
+export function watchCompanyVehicles(
+  companyCode: string,
+  uid: string,
+  role: 'driver' | 'manager',
+  onVehicles: (vehicles: Vehicle[]) => void,
+  onError: (error: Error) => void,
+) {
+  const constraints = role === 'manager'
+    ? [where('companyCode', '==', companyCode)]
+    : [where('companyCode', '==', companyCode), where('driverId', '==', uid)];
+  return onSnapshot(
+    query(collection(db, 'vehicles'), ...constraints),
+    (snapshot) => {
+      const vehicles = snapshot.docs
+        .map((item) => mapVehicle(item.id, item.data()))
+        .filter((item): item is Vehicle => item !== null);
+      onVehicles(vehicles.sort((left, right) => left.plate.localeCompare(right.plate)));
+    },
+    onError,
+  );
+}
+
+export function watchCompanyDrivers(
+  companyCode: string,
+  onDrivers: (drivers: { id: string; name: string; email: string }[]) => void,
+  onError: (error: Error) => void,
+) {
+  return onSnapshot(
+    query(
+      collection(db, 'users'),
+      where('companyCode', '==', companyCode),
+      where('role', '==', 'driver'),
+      where('accountStatus', '==', 'active'),
+    ),
+    (snapshot) => {
+      const drivers = snapshot.docs.flatMap((item) => {
+        const data = item.data();
+        return typeof data.name === 'string' && typeof data.email === 'string'
+          ? [{ id: item.id, name: data.name, email: data.email }]
+          : [];
+      });
+      onDrivers(drivers.sort((left, right) => left.name.localeCompare(right.name, 'tr-TR')));
+    },
+    onError,
+  );
+}
+
+export async function createCompanyVehicle(vehicle: Vehicle, companyCode: string) {
+  if (!companyCode || !vehicle.id) throw new Error('Araç için şirket ve kimlik bilgisi gerekli.');
+  await setDoc(doc(db, 'vehicles', vehicle.id), { ...vehicle, companyCode });
+}
+
+export async function updateCompanyVehicleDriver(
+  vehicleId: string,
+  driverId?: string,
+  driverName?: string,
+) {
+  await updateDoc(doc(db, 'vehicles', vehicleId), {
+    driverId: driverId ?? deleteField(),
+    driverName: driverName ?? deleteField(),
+  });
+}
+
+export async function completeCompanyVehicleTrip(
+  vehicleId: string,
+  distanceKm: number,
+) {
+  if (!vehicleId) return;
+  const addedKm = Math.max(0, Math.min(100000, Math.round(distanceKm)));
+  const vehicleRef = doc(db, 'vehicles', vehicleId);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(vehicleRef);
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const currentOdometer = typeof data.odometerKm === 'number' ? data.odometerKm : 0;
+    transaction.update(vehicleRef, {
+      status: 'idle',
+      odometerKm: currentOdometer + addedKm,
+    });
+  });
+}

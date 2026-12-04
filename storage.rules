@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userProfile() {
+      return firestore.get(
+        /databases/(default)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function tripPath(tripId) {
+      return /databases/(default)/documents/trips/$(tripId);
+    }
+
+    function isSystemAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.accountStatus == 'active'
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.systemRole == 'admin';
+    }
+
+    function isActiveCompanyUser(companyCode) {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && userProfile().accountStatus == 'active'
+        && userProfile().companyCode == companyCode
+        && userProfile().role in ['driver', 'manager'];
+    }
+
+    match /companies/{companyCode}/trips/{tripId}/{driverUid}/{fileName} {
+      allow read: if isSystemAdmin()
+        || (isActiveCompanyUser(companyCode)
+          && firestore.exists(tripPath(tripId))
+          && firestore.get(tripPath(tripId)).data.companyCode == companyCode
+          && (userProfile().role == 'manager'
+            || (request.auth.uid == driverUid
+              && firestore.get(tripPath(tripId)).data.driverId == request.auth.uid)));
+
+      allow create: if isActiveCompanyUser(companyCode)
+        && userProfile().role == 'driver'
+        && request.auth.uid == driverUid
+        && firestore.exists(tripPath(tripId))
+        && firestore.get(tripPath(tripId)).data.driverId == request.auth.uid
+        && firestore.get(tripPath(tripId)).data.companyCode == companyCode
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)')
+        && fileName.matches('.*\\.(jpg|jpeg|png|webp)$');
+
+      allow update, delete: if false;
+    }
+
+    match /{filePath=**} {
+      allow read, write: if false;
+    }
+  }
+}

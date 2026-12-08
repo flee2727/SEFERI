@@ -26,14 +26,15 @@ export const auth = (() => {
   const getReactNativePersistence = (FirebaseAuth as typeof FirebaseAuth & {
     getReactNativePersistence?: (storage: typeof AsyncStorage) => Persistence;
   }).getReactNativePersistence;
-  if (!getReactNativePersistence) {
-    throw new Error("Firebase React Native Auth persistence is unavailable in this runtime.");
-  }
 
   try {
-    return FirebaseAuth.initializeAuth(firebaseApp, {
-      persistence: getReactNativePersistence(AsyncStorage),
-    });
+    if (getReactNativePersistence) {
+      return FirebaseAuth.initializeAuth(firebaseApp, {
+        persistence: getReactNativePersistence(AsyncStorage),
+      });
+    }
+    console.warn("[firebase] getReactNativePersistence unavailable; falling back to default Auth persistence.");
+    return FirebaseAuth.initializeAuth(firebaseApp);
   } catch (error) {
     // Fast Refresh can evaluate this module after Auth was already initialized.
     if (error && typeof error === "object" && "code" in error && error.code === "auth/already-initialized") {

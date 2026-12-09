@@ -198,6 +198,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!mounted || requestId !== currentRequest) return;
         const profile = profileSnapshot.data();
 
+        let managerSetupError: string | null = null;
         if (profile?.accountStatus === 'pending' && profile?.requestedRole === 'manager' && profile?.requestedCompanyName) {
           try {
             await registerCompanyWithManager({
@@ -222,6 +223,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               return;
             }
           } catch (companyInitErr) {
+            managerSetupError = companyInitErr instanceof Error
+              ? companyInitErr.message
+              : 'Şirket profili oluşturulamadı.';
             console.warn('[auth] yönetici şirketi kurulamadı', companyInitErr);
           }
         }
@@ -236,9 +240,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!profileSnapshot.exists() || !accountIsActive || !roleIsValid || !companyCode || !companyName || !name) {
           setUser(null);
           const isPendingApproval = profile?.accountStatus === 'pending';
-          setProfileIssue(isPendingApproval
-            ? 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.'
-            : 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.');
+          setProfileIssue(isPendingApproval && profile?.requestedRole === 'manager'
+            ? `Şirket kaydı tamamlanamadı: ${managerSetupError ?? 'Şirket profili henüz etkinleştirilemedi.'}`
+            : isPendingApproval
+              ? 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.'
+              : 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.');
           setStatus('profileRequired');
           return;
         }

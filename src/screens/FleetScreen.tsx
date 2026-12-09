@@ -369,41 +369,52 @@ export function FleetScreen() {
           </GlassCard>
         ) : null}
 
-        {pendingDrivers.length > 0 ? (
-          <>
-            <SectionHeading
-              subtitle={`${pendingDrivers.length} sürücü onay bekliyor`}
-              title="Bekleyen Katılım Başvuruları"
-            />
-            {pendingDrivers.map((driver) => (
-              <GlassCard key={driver.id} padding={14} style={styles.pendingCard}>
-                <View style={styles.pendingTop}>
-                  <Avatar name={driver.name} size={36} tone="warning" />
-                  <View style={styles.pendingText}>
-                    <Text style={styles.pendingName}>{driver.name}</Text>
-                    <Text style={styles.pendingEmail}>{driver.email}</Text>
-                  </View>
-                  <Pill label="ONAY BEKLİYOR" tone="warning" />
-                </View>
-                <View style={styles.pendingActions}>
-                  <PrimaryButton
-                    compact
-                    icon="checkmark"
-                    loading={approvingId === driver.id}
-                    onPress={() => void handleApproveDriver(driver)}
-                    title="ONAYLA"
-                  />
-                  <GhostButton
-                    icon="close"
-                    onPress={() => void handleRejectDriver(driver)}
-                    title="Reddet"
-                    tone="danger"
-                  />
-                </View>
-              </GlassCard>
-            ))}
-          </>
-        ) : null}
+        <SectionHeading
+          subtitle={pendingDrivers.length > 0
+            ? `${pendingDrivers.length} sürücü onay bekliyor`
+            : 'Başvurular burada görüntülenir'}
+          title="Sürücü Başvuruları"
+        />
+        {pendingDrivers.length > 0 ? pendingDrivers.map((driver) => (
+          <GlassCard key={driver.id} padding={14} style={styles.pendingCard}>
+            <View style={styles.pendingTop}>
+              <Avatar name={driver.name} size={36} tone="warning" />
+              <View style={styles.pendingText}>
+                <Text style={styles.pendingName}>{driver.name}</Text>
+                <Text style={styles.pendingEmail}>{driver.email}</Text>
+              </View>
+              <Pill label="ONAY BEKLİYOR" tone="warning" />
+            </View>
+            <View style={styles.pendingActions}>
+              <PrimaryButton
+                compact
+                icon="checkmark"
+                loading={approvingId === driver.id}
+                onPress={() => void handleApproveDriver(driver)}
+                title="ONAYLA"
+              />
+              <GhostButton
+                icon="close"
+                onPress={() => void handleRejectDriver(driver)}
+                title="Reddet"
+                tone="danger"
+              />
+            </View>
+          </GlassCard>
+        )) : (
+          <GlassCard padding={14} style={styles.pendingCard}>
+            <View style={styles.pendingTop}>
+              <View style={styles.unassignedIcon}>
+                <Ionicons color={colors.turquoise} name="people-outline" size={18} />
+              </View>
+              <View style={styles.pendingText}>
+                <Text style={styles.pendingName}>Bekleyen başvuru yok</Text>
+                <Text style={styles.pendingEmail}>Yeni sürücü katılım talepleri geldiğinde burada onaylayabilirsiniz.</Text>
+              </View>
+              <Pill label="GÜNCEL" tone="success" />
+            </View>
+          </GlassCard>
+        )}
 
         <View style={styles.summaryRow}>
           <GlassCard padding={14} style={styles.summaryTile}>

@@ -55,7 +55,7 @@ import {
   type LiveLocationInput,
 } from '../services/liveLocations';
 import { captureTripPhoto } from '../services/camera';
-import { calculateDrivingScore } from '../services/risk';
+import { calculateDrivingScore, type DrivingEvent } from '../services/risk';
 import { requestTripLocationPermission, watchTripLocation } from '../services/location';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
 import type { HealthState, MapMarker, TripEvent, TripRecord } from '../types';
@@ -80,7 +80,7 @@ const deliveryOptions: Array<{
 ];
 
 function scoreFromEvents(events: TripEvent[]) {
-  const riskEvents = events.flatMap((event) => {
+  const riskEvents: DrivingEvent[] = events.flatMap((event) => {
     const type = event.type === 'temperature'
       ? 'traffic_event'
       : event.type === 'collision'

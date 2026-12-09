@@ -140,7 +140,7 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
       throw new Error("Araç kilometre bilgisi geçersiz. Sefer kaydı tamamlanmadı.");
     }
 
-    transaction.set(tripRef, { ...record, createdAt: serverTimestamp(), odometerApplied: true });
+    transaction.set(tripRef, { ...record, createdAt: serverTimestamp() });
     transaction.update(vehicleRef, {
       status: "idle",
       odometerKm: currentOdometer + Math.round(trip.distanceKm),

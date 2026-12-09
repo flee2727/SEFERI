@@ -1403,7 +1403,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
             <ToggleRow
               description={
                 myVehicle?.coldChain
-                  ? 'Konteyner sıcaklığı canlı izlenir ve 2–8°C dışında uyarı üretir.'
+                  ? isDemo
+                    ? 'Demo ortamında sıcaklık simüle edilir; gerçek sensör verisi değildir.'
+                    : 'Araçta sensör entegrasyonu bağlı değil; gerçek sıcaklık ölçümü yapılamaz.'
                   : 'Atanan araçta soğuk zincir donanımı bulunmuyor.'
               }
               disabled={!myVehicle?.coldChain}

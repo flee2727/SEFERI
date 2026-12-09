@@ -751,6 +751,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     saveInFlightRef.current = true;
     setError(null);
     setStage('saving');
+    let draftPersisted = false;
 
     try {
       let trip = tripDraftRef.current;
@@ -810,6 +811,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       // Persist the signed draft before the remote transaction so a failed or
       // interrupted save can be resumed after the screen/app is reopened.
       await AsyncStorage.setItem(pendingTripStorageKey, JSON.stringify(trip));
+      draftPersisted = true;
       await addTrip(trip);
       setSavedTrip(trip);
       void AsyncStorage.removeItem(pendingTripStorageKey).catch((storageError) => {
@@ -828,7 +830,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       }
     } catch (saveError) {
       console.error('[trip] kayıt hatası', saveError);
-      setError('Sefer tamamlanamadı. Taslak bu cihazda korundu; bağlantıyı kontrol edip aynı kaydı yeniden deneyin.');
+      setError(draftPersisted
+        ? 'Sefer tamamlanamadı. Taslak bu cihazda korundu; bağlantıyı kontrol edip aynı kaydı yeniden deneyin.'
+        : 'Sefer taslağı hazırlanamadı. İşlem tamamlanmadı; tekrar denemeden önce depolama alanını kontrol edin.');
       setStage('delivery');
     } finally {
       saveInFlightRef.current = false;

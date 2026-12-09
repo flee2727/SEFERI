@@ -150,8 +150,12 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
   ];
 
   const reminderOrder = getVehicleMaintenanceReminders(vehicle).map((item) => item.key);
+  const reminderRank = (key: string) => {
+    const index = reminderOrder.indexOf(key as (typeof reminderOrder)[number]);
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+  };
   const sorted = [...reminders].sort(
-    (a, b) => reminderOrder.indexOf(a.key) - reminderOrder.indexOf(b.key),
+    (a, b) => reminderRank(a.key) - reminderRank(b.key),
   );
 
   function reportIssue() {

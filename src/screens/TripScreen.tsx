@@ -223,25 +223,25 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           pending.driverId === user.id &&
           pending.companyCode === (user.companyCode ?? '') &&
           validText(pending.id, 160) &&
-          validText(restoredTrip.signature, 256) &&
-          validText(restoredTrip.vehicleId, 160) &&
-          validText(restoredTrip.plate, 40) &&
-          validText(restoredTrip.routeFrom, 160) &&
-          validText(restoredTrip.routeTo, 160) &&
+          validText(pending.signature, 256) &&
+          validText(pending.vehicleId, 160) &&
+          validText(pending.plate, 40) &&
+          validText(pending.routeFrom, 160) &&
+          validText(pending.routeTo, 160) &&
           validDate(pending.startTime) &&
-          validDate(restoredTrip.endTime) &&
+          validDate(pending.endTime) &&
           validNumber(pending.durationSeconds) &&
-          validNumber(restoredTrip.distanceKm, 100000) &&
-          validNumber(restoredTrip.maxSpeedKmh, 500) &&
-          validNumber(restoredTrip.averageSpeedKmh, 500) &&
-          validNumber(restoredTrip.drivingScore, 100) &&
-          (pending.tripType === 'solo' || restoredTrip.tripType === 'shared') &&
+          validNumber(pending.distanceKm, 100000) &&
+          validNumber(pending.maxSpeedKmh, 500) &&
+          validNumber(pending.averageSpeedKmh, 500) &&
+          validNumber(pending.drivingScore, 100) &&
+          (pending.tripType === 'solo' || pending.tripType === 'shared') &&
           ['delivered', 'partial', 'damaged', 'missing'].includes(String(pending.deliveryStatus)) &&
           typeof pending.trailerLocked === 'boolean' &&
           typeof pending.trailerSealed === 'boolean' &&
           typeof pending.coldChain === 'boolean' &&
           Array.isArray(pending.events) &&
-          restoredTrip.events.every((event) =>
+          pending.events.every((event) =>
             Boolean(event) &&
             typeof event.type === 'string' &&
             typeof event.timestamp === 'number' &&

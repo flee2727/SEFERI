@@ -97,7 +97,7 @@ export async function saveTrip(
 }
 
 /** Persist an active SEFERÎ trip under the caller's company and stable trip ID. */
-export async function createCompanyTrip(trip: TripRecord, uid: string) {
+export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<boolean> {
   if (!uid || trip.driverId !== uid || !trip.companyCode) {
     throw new Error("Sefer kullanıcı ve şirket bilgisiyle eşleşmiyor.");
   }
@@ -113,6 +113,7 @@ export async function createCompanyTrip(trip: TripRecord, uid: string) {
       ...record,
       createdAt: serverTimestamp(),
     });
+    return true;
   } catch (writeError) {
     // A retry after a lost acknowledgement must not duplicate or overwrite a trip.
     // Existing documents are readable only by their company members under the rules.
@@ -120,7 +121,7 @@ export async function createCompanyTrip(trip: TripRecord, uid: string) {
       const existing = await getDoc(tripRef);
       const data = existing.data();
       if (existing.exists() && data?.driverId === uid && data.companyCode === trip.companyCode && data.signature === trip.signature) {
-        return;
+        return false;
       }
     } catch {
       // Preserve the original write error; this can also be an offline read.

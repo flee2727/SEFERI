@@ -336,7 +336,7 @@ export function FleetScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await rejectDriver(driver.id);
+            await rejectDriver(driver.id, user?.companyCode ?? '');
           } catch {
             Alert.alert('Hata', 'İşlem gerçekleştirilemedi.');
           }

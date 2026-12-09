@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   runTransaction,
@@ -115,7 +116,7 @@ export async function registerCompanyWithManager(input: {
         continue;
       }
       if (error instanceof Error && error.message === 'COMPANY_ALREADY_REGISTERED') {
-        const managerSnap = await import('firebase/firestore').then(({ getDoc }) => getDoc(managerUserRef));
+        const managerSnap = await getDoc(managerUserRef);
         const manager = managerSnap.data();
         if (manager?.companyCode && manager?.companyName === companyName) {
           return {

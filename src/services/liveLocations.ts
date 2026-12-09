@@ -45,8 +45,15 @@ function timestampMillis(value: unknown): number {
 }
 
 export function publishLiveLocation(input: LiveLocationInput) {
-  if (!input.driverId || !input.companyCode) {
-    return Promise.reject(new Error('Canlı konum için aktif sürücü ve şirket bilgisi gerekli.'));
+  if (
+    !input.driverId || !input.companyCode ||
+    !Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90 ||
+    !Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180 ||
+    !Number.isFinite(input.speedKmh) || input.speedKmh < 0 || input.speedKmh > 250 ||
+    !Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0 || input.accuracyMeters > 1000 ||
+    !Number.isFinite(input.score) || input.score < 0 || input.score > 100
+  ) {
+    return Promise.reject(new Error('Canlı konum verileri geçersiz veya sınırların dışında.'));
   }
   void updateSavedContext(input);
   return setDoc(doc(db, 'companies', input.companyCode, 'liveLocations', input.driverId), {
@@ -126,8 +133,10 @@ if (!TaskManager.isTaskDefined(BACKGROUND_TASK)) {
 
       const { latitude, longitude, accuracy, speed, heading } = location.coords;
       if (
-        !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-        accuracy == null || !Number.isFinite(accuracy) || accuracy > 100
+        !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+        accuracy == null || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100 ||
+        (speed != null && (!Number.isFinite(speed) || speed < 0 || speed * 3.6 > 250))
       ) return;
 
       await publishLiveLocation({
@@ -155,8 +164,13 @@ export function watchCompanyLiveLocations(
       const drivers = snapshot.docs.flatMap((item) => {
         const data = item.data();
         if (
-          typeof data.driverName !== 'string' || typeof data.latitude !== 'number' ||
-          typeof data.longitude !== 'number' || typeof data.speedKmh !== 'number' ||
+          typeof data.driverName !== 'string' ||
+          typeof data.latitude !== 'number' || !Number.isFinite(data.latitude) ||
+          data.latitude < -90 || data.latitude > 90 ||
+          typeof data.longitude !== 'number' || !Number.isFinite(data.longitude) ||
+          data.longitude < -180 || data.longitude > 180 ||
+          typeof data.speedKmh !== 'number' || !Number.isFinite(data.speedKmh) ||
+          data.speedKmh < 0 || data.speedKmh > 250 ||
           typeof data.route !== 'string' || typeof data.plate !== 'string' ||
           typeof data.vehicleLabel !== 'string' ||
           !['driving', 'break', 'idle', 'speeding'].includes(data.status)

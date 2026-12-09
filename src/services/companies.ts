@@ -49,10 +49,9 @@ export async function registerCompanyWithManager(input: {
 
     try {
       await runTransaction(db, async (transaction) => {
-        const [managerSnap, directorySnap, companySnap] = await Promise.all([
+        const [managerSnap, directorySnap] = await Promise.all([
           transaction.get(managerUserRef),
           transaction.get(directoryRef),
-          transaction.get(companyRef),
         ]);
 
         if (!managerSnap.exists()) {
@@ -80,7 +79,7 @@ export async function registerCompanyWithManager(input: {
           throw new Error('Yönetici hesabı etkin ancak şirket bilgileri tutarsız. Destek gerekebilir.');
         }
 
-        if (directorySnap.exists() || companySnap.exists()) {
+        if (directorySnap.exists()) {
           throw new Error('COMPANY_CODE_TAKEN');
         }
 

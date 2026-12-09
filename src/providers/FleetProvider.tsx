@@ -510,11 +510,18 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (!fleetStorage.isDemo && user?.companyCode && matchingAssignments.length > 0) {
-        await Promise.all(
-          matchingAssignments.map((assignment) =>
-            completeCompanyAssignment(user.companyCode, assignment.id),
-          ),
-        );
+        try {
+          await Promise.all(
+            matchingAssignments.map((assignment) =>
+              completeCompanyAssignment(user.companyCode, assignment.id),
+            ),
+          );
+        } catch (error) {
+          // The trip and vehicle odometer may already be committed. Do not reject
+          // the trip save and make the driver retry the same odometer increment.
+          console.warn('[assignments] sefer tamamlandı ancak atama durumu güncellenemedi', error);
+          setVehiclesSyncError('Sefer kaydedildi ancak atama durumu eşitlenemedi.');
+        }
       }
 
       // A retried save must not duplicate the same trip in local history.

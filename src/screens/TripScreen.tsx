@@ -123,9 +123,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [coDriver, setCoDriver] = useState('');
   const [routeFrom, setRouteFrom] = useState(assignment?.routeFrom ?? 'İstanbul, Hadımköy');
   const [routeTo, setRouteTo] = useState(assignment?.routeTo ?? 'Ankara, Sincan');
-  const [trailerLocked, setTrailerLocked] = useState(true);
-  const [trailerSealed, setTrailerSealed] = useState(true);
-  const [sealNo, setSealNo] = useState(`ML-${String(Math.floor(100000 + Math.random() * 899999))}`);
+  const [trailerLocked, setTrailerLocked] = useState(false);
+  const [trailerSealed, setTrailerSealed] = useState(false);
+  const [sealNo, setSealNo] = useState('');
   const [coldChain, setColdChain] = useState(Boolean(myVehicle?.coldChain));
 
   const [prePhoto, setPrePhoto] = useState<string>();
@@ -669,6 +669,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     if (!startTimeRef.current) return;
     if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000) {
       Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim notu en fazla 1.000 karakter olabilir.');
+      return;
+    }
+    if (trailerSealed && !sealNo.trim()) {
+      Alert.alert('Mühür numarası gerekli', 'Mühür uygulandı olarak işaretlediğinizde gerçek mühür numarasını girin.');
       return;
     }
     setError(null);

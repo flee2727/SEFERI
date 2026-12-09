@@ -29,12 +29,17 @@ export function estimateDieselAndCarbon(
     throw new Error('Yakıt hesaplaması için negatif olmayan geçerli sayılar gerekli.');
   }
   const liters = distanceKm * consumptionLPer100Km / 100;
+  const cost = liters * pricePerLiter;
+  const carbonKg = liters * emissionFactorKgPerLiter;
+  if (![liters, cost, carbonKg].every(Number.isFinite)) {
+    throw new Error('Yakıt hesaplama sonucu güvenli sayı aralığının dışında.');
+  }
   return {
     distanceKm,
     consumptionLPer100Km,
     liters: Number(liters.toFixed(2)),
-    cost: Number((liters * pricePerLiter).toFixed(2)),
-    carbonKg: Number((liters * emissionFactorKgPerLiter).toFixed(2)),
+    cost: Number(cost.toFixed(2)),
+    carbonKg: Number(carbonKg.toFixed(2)),
   };
 }
 

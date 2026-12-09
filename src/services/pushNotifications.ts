@@ -355,25 +355,35 @@ function parseReadBy(raw: unknown): Record<string, boolean> | undefined {
   return result;
 }
 
-function mapNotificationDoc(item: QueryDocumentSnapshot<DocumentData>): AppNotification {
+function mapNotificationDoc(item: QueryDocumentSnapshot<DocumentData>): AppNotification | null {
   const data = item.data();
-  const rawDate = data.createdAt as { toDate?: () => Date } | string | undefined;
-  const createdAt =
-    rawDate && typeof rawDate === "object" && typeof rawDate.toDate === "function"
-      ? rawDate.toDate().toISOString()
-      : typeof rawDate === "string"
-        ? rawDate
-        : new Date().toISOString();
-  const readBy = parseReadBy(data.readBy);
+  let createdAt: string | null = null;
+  try {
+    const rawDate = data.createdAt as { toDate?: () => Date } | string | undefined;
+    const date = rawDate && typeof rawDate === "object" && typeof rawDate.toDate === "function"
+      ? rawDate.toDate()
+      : typeof rawDate === "string" ? new Date(rawDate) : null;
+    if (date && Number.isFinite(date.getTime())) createdAt = date.toISOString();
+  } catch {
+    return null;
+  }
+
+  // Ignore malformed remote documents instead of letting one bad timestamp
+  // crash the entire real-time notification snapshot.
+  if (
+    !createdAt ||
+    typeof data.title !== "string" || data.title.trim().length === 0 || data.title.length > 160 ||
+    typeof data.body !== "string" || data.body.length > 4000
+  ) return null;
 
   return {
-    id: typeof data.id === "string" ? data.id : item.id,
+    id: item.id,
     kind: isNotificationKind(data.kind) ? data.kind : "system",
-    title: typeof data.title === "string" ? data.title : "Bildirim",
-    body: typeof data.body === "string" ? data.body : "",
+    title: data.title,
+    body: data.body,
     createdAt,
     read: data.read === true,
-    readBy,
+    readBy: parseReadBy(data.readBy),
     outgoing: data.outgoing === true,
     severity: isSeverity(data.severity) ? data.severity : "info",
   };
@@ -391,7 +401,12 @@ export function watchCompanyNotifications(
 
   return onSnapshot(
     notificationsQuery,
-    (snapshot) => onNotifications(snapshot.docs.map(mapNotificationDoc)),
+    (snapshot) => {
+      const notifications = snapshot.docs
+        .map(mapNotificationDoc)
+        .filter((item): item is AppNotification => item !== null);
+      onNotifications(notifications);
+    },
     (error) => {
       console.warn("[push] bildirimler dinlenemedi", error);
       onError?.(error);

@@ -18,7 +18,6 @@ import {
 import { watchCompanyLiveLocations } from '../services/liveLocations';
 import { createCompanyTrip, watchCompanyTrips } from '../services/trips';
 import {
-  completeCompanyVehicleTrip,
   createCompanyVehicle,
   updateCompanyVehicleDriver,
   watchCompanyDrivers,
@@ -493,17 +492,9 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (!user || user.role !== 'driver') {
           throw new Error('Sefer kaydı yalnızca yetkili sürücü oturumuyla oluşturulabilir.');
         }
-        const tripWasCreated = await createCompanyTrip(trip, user.id);
-        // Firestore trip creation is create-only. A matching existing trip means
-        // this is a retry after an earlier successful write; never add its distance twice.
-        if (tripWasCreated) {
-          try {
-            await completeCompanyVehicleTrip(trip.vehicleId, trip.distanceKm);
-          } catch (error) {
-            console.warn('[vehicles] sefer sonrası araç kilometresi/durumu güncellenemedi', error);
-            setVehiclesSyncError('Sefer kaydedildi ancak araç kilometresi güncellenemedi.');
-          }
-        }
+        // Trip and vehicle odometer are committed atomically. Retrying the same
+        // trip ID/signature is a no-op and cannot increment the odometer twice.
+        await createCompanyTrip(trip, user.id);
       }
 
       const matchingAssignments = assignments.filter(

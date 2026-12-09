@@ -336,8 +336,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw authError('Girdiğiniz şirket kodu sistemde bulunamadı veya aktif değil. Şirket yetkilinizden kodu teyit edin.');
       }
     }
-    if (input.role === 'manager' && requestedCompanyName.length < 2) {
-      throw authError('Şirket adını girin.');
+    if (input.role === 'manager' && (requestedCompanyName.length < 2 || requestedCompanyName.length > 120)) {
+      throw authError('Şirket adı 2 ile 120 karakter arasında olmalıdır.');
     }
 
     try {

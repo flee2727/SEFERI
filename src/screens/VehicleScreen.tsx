@@ -26,6 +26,7 @@ import {
 } from '../lib/utils';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
+import { evaluateTemperature, getVehicleMaintenanceReminders } from '../services/operations';
 
 type Props = {
   onStartTrip: () => void;
@@ -148,9 +149,9 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
     },
   ];
 
-  const sorted = [...reminders].sort((a, b) =>
-    (a.date ? daysUntil(a.date) : Number.POSITIVE_INFINITY) -
-    (b.date ? daysUntil(b.date) : Number.POSITIVE_INFINITY),
+  const reminderOrder = getVehicleMaintenanceReminders(vehicle).map((item) => item.key);
+  const sorted = [...reminders].sort(
+    (a, b) => reminderOrder.indexOf(a.key) - reminderOrder.indexOf(b.key),
   );
 
   function reportIssue() {
@@ -170,7 +171,7 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
     );
   }
 
-  const isColdDanger = isDemo && (temperature > 8 || temperature < 2);
+  const isColdDanger = isDemo && evaluateTemperature(temperature, 2, 8) !== 'normal';
 
   return (
     <ScreenBackground>

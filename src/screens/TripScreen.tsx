@@ -365,7 +365,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         setLiveSyncIssue('Konum izni verilmedi; sefer GPS verisi kaydedilmeyecek.');
         return;
       }
-      const subscription = await watchTripLocation(handleLocation, {
+      const subscription = await watchTripLocation((location) => {
+        if (isCurrentSession()) handleLocation(location);
+      }, {
         accuracy: Location.Accuracy.High,
         timeInterval: 1000,
         distanceInterval: 3,
@@ -438,7 +440,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     const coords = location.coords;
     if (
       !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
-      coords.accuracy == null || coords.accuracy > 100
+      coords.accuracy == null || !Number.isFinite(coords.accuracy) || coords.accuracy > 100
     ) {
       if (!isDemo) setLiveSyncIssue('GPS doğruluğu 100 m sınırını aşıyor; bu konum kaydedilmedi.');
       return;

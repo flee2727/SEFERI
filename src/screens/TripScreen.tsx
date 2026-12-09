@@ -207,27 +207,66 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     AsyncStorage.getItem(pendingTripStorageKey)
       .then((raw) => {
         if (!active || !raw) return;
-        const pending = JSON.parse(raw) as TripRecord;
-        if (
-          pending.driverId !== user.id ||
-          pending.companyCode !== (user.companyCode ?? '') ||
-          typeof pending.signature !== 'string' || !pending.signature ||
-          typeof pending.id !== 'string' || !pending.id
-        ) return;
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          setError('Bekleyen sefer taslağı okunamadı. Yerel kayıt korundu; tekrar denemeden önce destek alın.');
+          return;
+        }
+        const pending = parsed as Partial<TripRecord>;
+        const validDate = (value: unknown) =>
+          typeof value === 'string' && Number.isFinite(Date.parse(value));
+        const validText = (value: unknown, maxLength = 500) =>
+          typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+        const validNumber = (value: unknown, max = Number.MAX_SAFE_INTEGER) =>
+          typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
+        const validDraft =
+          pending.driverId === user.id &&
+          pending.companyCode === (user.companyCode ?? '') &&
+          validText(pending.id, 160) &&
+          validText(restoredTrip.signature, 256) &&
+          validText(restoredTrip.vehicleId, 160) &&
+          validText(restoredTrip.plate, 40) &&
+          validText(restoredTrip.routeFrom, 160) &&
+          validText(restoredTrip.routeTo, 160) &&
+          validDate(pending.startTime) &&
+          validDate(restoredTrip.endTime) &&
+          validNumber(pending.durationSeconds) &&
+          validNumber(restoredTrip.distanceKm, 100000) &&
+          validNumber(restoredTrip.maxSpeedKmh, 500) &&
+          validNumber(restoredTrip.averageSpeedKmh, 500) &&
+          validNumber(restoredTrip.drivingScore, 100) &&
+          (pending.tripType === 'solo' || restoredTrip.tripType === 'shared') &&
+          ['delivered', 'partial', 'damaged', 'missing'].includes(String(pending.deliveryStatus)) &&
+          typeof pending.trailerLocked === 'boolean' &&
+          typeof pending.trailerSealed === 'boolean' &&
+          typeof pending.coldChain === 'boolean' &&
+          Array.isArray(pending.events) &&
+          restoredTrip.events.every((event) =>
+            Boolean(event) &&
+            typeof event.type === 'string' &&
+            typeof event.timestamp === 'number' &&
+            Number.isFinite(event.timestamp) &&
+            typeof event.label === 'string',
+          );
+        if (!validDraft) {
+          setError('Bekleyen sefer taslağının bazı bilgileri eksik veya geçersiz. Yerel kayıt silinmedi; güvenliğiniz için otomatik gönderim durduruldu.');
+          return;
+        }
 
-        tripDraftRef.current = pending;
-        activeTripIdRef.current = pending.id;
-        setRouteFrom(pending.routeFrom);
-        setRouteTo(pending.routeTo);
-        setTripType(pending.tripType);
-        setDeliveryStatus(pending.deliveryStatus);
-        setDeliveryNote(pending.deliveryNote ?? '');
-        setTrailerLocked(pending.trailerLocked);
-        setTrailerSealed(pending.trailerSealed);
-        setSealNo(pending.sealNo ?? '');
-        setColdChain(pending.coldChain);
-        setPrePhoto(pending.preTripPhoto);
-        setPostPhoto(pending.postTripPhoto);
+        const restoredTrip = pending as TripRecord;
+        tripDraftRef.current = restoredTrip;
+        activeTripIdRef.current = restoredTrip.id;
+        setRouteFrom(restoredTrip.routeFrom);
+        setRouteTo(restoredTrip.routeTo);
+        setTripType(restoredTrip.tripType);
+        setDeliveryStatus(restoredTrip.deliveryStatus);
+        setDeliveryNote(restoredTrip.deliveryNote ?? '');
+        setTrailerLocked(restoredTrip.trailerLocked);
+        setTrailerSealed(restoredTrip.trailerSealed);
+        setSealNo(restoredTrip.sealNo ?? '');
+        setColdChain(restoredTrip.coldChain);
+        setPrePhoto(restoredTrip.preTripPhoto);
+        setPostPhoto(restoredTrip.postTripPhoto);
         setStage('delivery');
         setError('Tamamlanmamış sefer taslağı geri yüklendi. Aynı kayıt güvenli biçimde yeniden gönderilebilir.');
       })

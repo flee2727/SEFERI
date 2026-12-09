@@ -131,14 +131,44 @@ export async function createCompanyTrip(trip: TripRecord, uid: string) {
 
 function mapCompanyTrip(id: string, data: Record<string, unknown>): TripRecord | null {
   const timestamp = data.createdAt as { toDate?: () => Date } | string | undefined;
-  const createdAt = timestamp && typeof timestamp === "object" && typeof timestamp.toDate === "function"
-    ? timestamp.toDate().toISOString()
-    : typeof timestamp === "string" ? timestamp : null;
+  let createdAt: string | null = null;
+  try {
+    const date = timestamp && typeof timestamp === "object" && typeof timestamp.toDate === "function"
+      ? timestamp.toDate()
+      : typeof timestamp === "string" ? new Date(timestamp) : null;
+    if (date && Number.isFinite(date.getTime())) createdAt = date.toISOString();
+  } catch {
+    return null;
+  }
+
+  const requiredStrings = [
+    "driverId", "driverName", "companyCode", "vehicleId", "plate", "vehicleLabel",
+    "routeFrom", "routeTo", "startTime", "endTime", "signature",
+  ] as const;
+  const requiredNumbers = [
+    "durationSeconds", "distanceKm", "maxSpeedKmh", "averageSpeedKmh",
+    "fuelLiters", "fuelCost", "carbonKg", "drivingScore",
+  ] as const;
+  const validEvents = Array.isArray(data.events) && data.events.every((event) => {
+    if (!event || typeof event !== "object") return false;
+    const item = event as Record<string, unknown>;
+    return (
+      ["hard_brake", "hard_acceleration", "speeding", "break", "temperature", "collision"].includes(String(item.type)) &&
+      typeof item.timestamp === "number" && Number.isFinite(item.timestamp) &&
+      typeof item.label === "string" &&
+      (item.value === undefined || (typeof item.value === "number" && Number.isFinite(item.value)))
+    );
+  });
 
   if (
-    !createdAt || typeof data.driverId !== "string" || typeof data.companyCode !== "string" ||
-    typeof data.startTime !== "string" || typeof data.endTime !== "string" ||
-    typeof data.signature !== "string" || !Array.isArray(data.events)
+    !createdAt ||
+    !requiredStrings.every((field) => typeof data[field] === "string" && (data[field] as string).length > 0) ||
+    !requiredNumbers.every((field) => typeof data[field] === "number" && Number.isFinite(data[field]) && (data[field] as number) >= 0) ||
+    (data.drivingScore as number) > 100 ||
+    !["solo", "shared"].includes(String(data.tripType)) ||
+    !["delivered", "damaged", "missing", "partial"].includes(String(data.deliveryStatus)) ||
+    typeof data.trailerLocked !== "boolean" || typeof data.trailerSealed !== "boolean" ||
+    typeof data.coldChain !== "boolean" || !validEvents
   ) return null;
 
   return { ...data, id, createdAt } as TripRecord;

@@ -12,12 +12,16 @@ import { db } from '../../firebase';
 import type { TripAssignment } from '../types';
 
 function mapAssignment(id: string, data: Record<string, unknown>): TripAssignment | null {
+  const requiredText = [
+    data.companyCode, data.driverId, data.driverName, data.vehicleId,
+    data.plate, data.vehicleLabel, data.routeFrom, data.routeTo,
+    data.plannedAt, data.createdAt,
+  ];
   if (
-    typeof data.companyCode !== 'string' || typeof data.driverId !== 'string' ||
-    typeof data.driverName !== 'string' || typeof data.vehicleId !== 'string' ||
-    typeof data.plate !== 'string' || typeof data.vehicleLabel !== 'string' ||
-    typeof data.routeFrom !== 'string' || typeof data.routeTo !== 'string' ||
-    typeof data.plannedAt !== 'string' || typeof data.createdAt !== 'string' ||
+    !requiredText.every((value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 500) ||
+    typeof data.plannedAt !== 'string' || !Number.isFinite(Date.parse(data.plannedAt)) ||
+    typeof data.createdAt !== 'string' || !Number.isFinite(Date.parse(data.createdAt)) ||
+    (data.note !== undefined && (typeof data.note !== 'string' || data.note.length > 2000)) ||
     !['assigned', 'completed'].includes(String(data.status))
   ) return null;
 

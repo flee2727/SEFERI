@@ -517,14 +517,19 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      setTrips((current) => [trip, ...current]);
+      // A retried save must not duplicate the same trip in local history.
+      setTrips((current) => [trip, ...current.filter((item) => item.id !== trip.id)]);
+      // Real fleet odometer values come from the Firestore vehicle snapshot. Applying
+      // the same increment locally as well can double-count when the snapshot arrives.
       setVehicles((current) =>
         current.map((vehicle) =>
           vehicle.id === trip.vehicleId
             ? {
                 ...vehicle,
                 status: 'idle',
-                odometerKm: vehicle.odometerKm + Math.round(trip.distanceKm),
+                odometerKm: fleetStorage.isDemo
+                  ? vehicle.odometerKm + Math.round(trip.distanceKm)
+                  : vehicle.odometerKm,
               }
             : vehicle,
         ),

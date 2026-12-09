@@ -12,13 +12,15 @@ import { db } from '../../firebase';
 import type { TripAssignment } from '../types';
 
 function mapAssignment(id: string, data: Record<string, unknown>): TripAssignment | null {
-  const requiredText = [
-    data.companyCode, data.driverId, data.driverName, data.vehicleId,
-    data.plate, data.vehicleLabel, data.routeFrom, data.routeTo,
-    data.plannedAt, data.createdAt,
-  ];
   if (
-    !requiredText.every((value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 500) ||
+    typeof data.companyCode !== 'string' || !data.companyCode.trim() || data.companyCode.length > 100 ||
+    typeof data.driverId !== 'string' || !data.driverId.trim() || data.driverId.length > 128 ||
+    typeof data.driverName !== 'string' || !data.driverName.trim() || data.driverName.length > 120 ||
+    typeof data.vehicleId !== 'string' || !data.vehicleId.trim() || data.vehicleId.length > 128 ||
+    typeof data.plate !== 'string' || !data.plate.trim() || data.plate.length > 24 ||
+    typeof data.vehicleLabel !== 'string' || !data.vehicleLabel.trim() || data.vehicleLabel.length > 160 ||
+    typeof data.routeFrom !== 'string' || !data.routeFrom.trim() || data.routeFrom.length > 200 ||
+    typeof data.routeTo !== 'string' || !data.routeTo.trim() || data.routeTo.length > 200 ||
     typeof data.plannedAt !== 'string' || !Number.isFinite(Date.parse(data.plannedAt)) ||
     typeof data.createdAt !== 'string' || !Number.isFinite(Date.parse(data.createdAt)) ||
     (data.note !== undefined && (typeof data.note !== 'string' || data.note.length > 2000)) ||

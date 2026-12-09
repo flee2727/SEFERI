@@ -160,6 +160,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   const cameraRef = useRef<CameraView | null>(null);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const locationSessionRef = useRef(0);
   const startTimeRef = useRef<number | null>(null);
   const tripDraftRef = useRef<TripRecord | null>(null);
   const activeTripIdRef = useRef<string | null>(null);
@@ -185,6 +186,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   useEffect(() => {
     return () => {
+      locationSessionRef.current += 1;
       locationSubscription.current?.remove();
       stopSensors();
     };
@@ -349,24 +351,33 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       });
     }
 
-    void beginLocationTracking();
+    const locationSession = ++locationSessionRef.current;
+    void beginLocationTracking(locationSession);
   }
 
-  async function beginLocationTracking() {
+  async function beginLocationTracking(locationSession: number) {
+    const isCurrentSession = () => locationSessionRef.current === locationSession;
     try {
       const { status } = await requestTripLocationPermission();
+      if (!isCurrentSession()) return;
       if (status !== 'granted') {
         setGpsReady(false);
         setLiveSyncIssue('Konum izni verilmedi; sefer GPS verisi kaydedilmeyecek.');
         return;
       }
-      locationSubscription.current = await watchTripLocation(handleLocation, {
+      const subscription = await watchTripLocation(handleLocation, {
         accuracy: Location.Accuracy.High,
         timeInterval: 1000,
         distanceInterval: 3,
       });
+      if (!isCurrentSession()) {
+        subscription.remove();
+        return;
+      }
+      locationSubscription.current = subscription;
       if (!isDemo && user?.role === 'driver' && user.companyCode) {
         const backgroundPermission = await Location.getBackgroundPermissionsAsync();
+        if (!isCurrentSession()) return;
         let shouldRequestBackground = backgroundPermission.status === 'granted';
         if (!shouldRequestBackground && Platform.OS !== 'web') {
           shouldRequestBackground = await new Promise<boolean>((resolve) => {
@@ -379,12 +390,15 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               ],
             );
           });
+          if (!isCurrentSession()) return;
           if (shouldRequestBackground) {
             const permission = await Location.requestBackgroundPermissionsAsync();
+            if (!isCurrentSession()) return;
             shouldRequestBackground = permission.status === 'granted';
           }
         }
 
+        if (!isCurrentSession()) return;
         if (shouldRequestBackground && Platform.OS !== 'web') {
           try {
             await startBackgroundLiveLocation({
@@ -399,6 +413,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               plate: myVehicle?.plate ?? '—',
               vehicleLabel: myVehicle ? `${myVehicle.brand} ${myVehicle.model}` : 'Araç ataması yok',
             });
+            if (!isCurrentSession()) {
+              await stopBackgroundLiveLocation().catch(() => undefined);
+              return;
+            }
             backgroundLocationStartedRef.current = true;
             setLiveSyncIssue(null);
           } catch {
@@ -409,6 +427,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         }
       }
     } catch (locationError) {
+      if (!isCurrentSession()) return;
       console.warn('[trip] konum başlatılamadı', locationError);
       setGpsReady(false);
       setLiveSyncIssue('Konum servisi başlatılamadı. Cihaz konum ayarlarını kontrol edin.');
@@ -574,6 +593,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       Alert.alert('GPS konumu alınmadı', 'Doğrulanabilir bir GPS noktası olmadan seferi bitiremezsiniz. Konum iznini ve cihaz GPS’ini kontrol edin.');
       return;
     }
+    locationSessionRef.current += 1;
     locationSubscription.current?.remove();
     locationSubscription.current = null;
     stopSensors();
@@ -613,6 +633,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         text: 'İptal et',
         style: 'destructive',
         onPress: () => {
+          locationSessionRef.current += 1;
           locationSubscription.current?.remove();
           locationSubscription.current = null;
           stopSensors();

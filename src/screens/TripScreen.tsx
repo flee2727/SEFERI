@@ -55,6 +55,7 @@ import {
   type LiveLocationInput,
 } from '../services/liveLocations';
 import { captureTripPhoto } from '../services/camera';
+import { calculateDrivingScore } from '../services/risk';
 import { requestTripLocationPermission, watchTripLocation } from '../services/location';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
 import type { HealthState, MapMarker, TripEvent, TripRecord } from '../types';
@@ -79,23 +80,24 @@ const deliveryOptions: Array<{
 ];
 
 function scoreFromEvents(events: TripEvent[]) {
-  const penalty = events.reduce((total, event) => {
-    switch (event.type) {
-      case 'speeding':
-        return total + 4;
-      case 'hard_brake':
-        return total + 3;
-      case 'hard_acceleration':
-        return total + 1.5;
-      case 'temperature':
-        return total + 5;
-      case 'collision':
-        return total + 9;
-      default:
-        return total + 0.5;
-    }
-  }, 0);
-  return clamp(Math.round(100 - penalty), 0, 100);
+  const riskEvents = events.flatMap((event) => {
+    const type = event.type === 'temperature'
+      ? 'traffic_event'
+      : event.type === 'collision'
+        ? 'collision_suspected'
+        : event.type === 'break'
+          ? null
+          : event.type;
+    if (!type) return [];
+    const severity = type === 'collision_suspected' ? 1 : type === 'speeding' ? 1 : 1;
+    return [{
+      type,
+      timestamp: event.timestamp,
+      severity,
+      value: event.value,
+    }];
+  });
+  return calculateDrivingScore(riskEvents);
 }
 
 function tap() {

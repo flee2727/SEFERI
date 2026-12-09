@@ -37,9 +37,8 @@ export function calculateDrivingScore(events: DrivingEvent[]): number {
   const penalty = events.reduce((total, event) => {
     if (!event || !(event.type in EVENT_PENALTIES)) return total;
     if (!Number.isFinite(event.timestamp) || !Number.isFinite(event.severity)) return total;
-    const base = EVENT_PENALTIES[event.type];
-    const severity = Math.max(0.5, Math.min(3, event.severity));
-    return total + base * severity;
+    // Severity is diagnostic metadata; the event category owns the stable score penalty.
+    return total + EVENT_PENALTIES[event.type];
   }, 0);
   return Math.max(0, Math.min(100, Math.round(100 - penalty)));
 }

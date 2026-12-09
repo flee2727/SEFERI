@@ -188,7 +188,13 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     return () => {
       locationSessionRef.current += 1;
       locationSubscription.current?.remove();
+      locationSubscription.current = null;
       stopSensors();
+      // Do not leave the Android foreground GPS service running if navigation
+      // removes this screen unexpectedly (normal finish/cancel also stop it).
+      void stopBackgroundLiveLocation().catch((error) => {
+        console.warn('[gps] ekran kapanırken arka plan takibi durdurulamadı', error);
+      });
     };
   }, []);
 

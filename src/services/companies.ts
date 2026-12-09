@@ -30,7 +30,14 @@ export async function registerCompanyWithManager(input: {
     throw new Error('Şirket adı en az 2 karakter olmalıdır.');
   }
 
-  let chosenCode = '';
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== input.managerUid) {
+    throw new Error('Şirket kaydı için yönetici oturumu doğrulanamadı.');
+  }
+  await currentUser.getIdToken(true);
+  if (!currentUser.emailVerified) {
+    throw new Error('Şirketi etkinleştirmeden önce e-posta adresinizi doğrulayın.');
+  }
 
   const managerUserRef = doc(db, 'users', input.managerUid);
 
@@ -41,9 +48,38 @@ export async function registerCompanyWithManager(input: {
 
     try {
       await runTransaction(db, async (transaction) => {
-        const directorySnap = await transaction.get(directoryRef);
+        const [managerSnap, directorySnap, companySnap] = await Promise.all([
+          transaction.get(managerUserRef),
+          transaction.get(directoryRef),
+          transaction.get(companyRef),
+        ]);
 
-        if (directorySnap.exists()) {
+        if (!managerSnap.exists()) {
+          throw new Error('Yönetici başvuru profili bulunamadı. Lütfen yeniden kayıt olun.');
+        }
+
+        const manager = managerSnap.data();
+        if (
+          manager?.requestedRole !== 'manager'
+          || manager?.requestedCompanyName !== companyName
+          || !['pending', 'active'].includes(String(manager?.accountStatus ?? ''))
+        ) {
+          throw new Error('Şirket kaydı için yönetici başvuru bilgileri eşleşmiyor.');
+        }
+
+        if (manager?.accountStatus === 'active') {
+          if (
+            manager?.role === 'manager'
+            && typeof manager?.companyCode === 'string'
+            && manager.companyCode.length > 0
+            && manager?.companyName === companyName
+          ) {
+            throw new Error('COMPANY_ALREADY_REGISTERED');
+          }
+          throw new Error('Yönetici hesabı etkin ancak şirket bilgileri tutarsız. Destek gerekebilir.');
+        }
+
+        if (directorySnap.exists() || companySnap.exists()) {
           throw new Error('COMPANY_CODE_TAKEN');
         }
 
@@ -69,25 +105,31 @@ export async function registerCompanyWithManager(input: {
         });
       });
 
-      chosenCode = candidate;
-      break;
+      return {
+        code: candidate,
+        name: companyName,
+        createdAt: new Date().toISOString(),
+      };
     } catch (error) {
       if (error instanceof Error && error.message === 'COMPANY_CODE_TAKEN') {
         continue;
+      }
+      if (error instanceof Error && error.message === 'COMPANY_ALREADY_REGISTERED') {
+        const managerSnap = await import('firebase/firestore').then(({ getDoc }) => getDoc(managerUserRef));
+        const manager = managerSnap.data();
+        if (manager?.companyCode && manager?.companyName === companyName) {
+          return {
+            code: String(manager.companyCode),
+            name: companyName,
+            createdAt: new Date().toISOString(),
+          };
+        }
       }
       throw error;
     }
   }
 
-  if (!chosenCode) {
-    throw new Error('Benzersiz şirket kodu üretilemedi. Lütfen tekrar deneyin.');
-  }
-
-  return {
-    code: chosenCode,
-    name: companyName,
-    createdAt: new Date().toISOString(),
-  };
+  throw new Error('Benzersiz şirket kodu üretilemedi. Lütfen tekrar deneyin.');
 }
 
 export function watchPendingDrivers(

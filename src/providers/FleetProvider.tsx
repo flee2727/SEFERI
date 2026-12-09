@@ -488,6 +488,9 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
 
   const addTrip = useCallback(
     async (trip: TripRecord) => {
+      if (fleetStorage.isDemo && trips.some((saved) => saved.id === trip.id)) {
+        return;
+      }
       if (!fleetStorage.isDemo) {
         if (!user || user.role !== 'driver') {
           throw new Error('Sefer kaydı yalnızca yetkili sürücü oturumuyla oluşturulabilir.');
@@ -572,7 +575,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       };
       publishNotification(notification, false);
     },
-    [assignments, fleetStorage.isDemo, publishNotification, user],
+    [assignments, fleetStorage.isDemo, publishNotification, trips, user],
   );
 
   const sendNotification = useCallback(

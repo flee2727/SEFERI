@@ -491,13 +491,15 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       if (fleetStorage.isDemo && trips.some((saved) => saved.id === trip.id)) {
         return;
       }
+      let tripWasCreated = true;
       if (!fleetStorage.isDemo) {
         if (!user || user.role !== 'driver') {
           throw new Error('Sefer kaydı yalnızca yetkili sürücü oturumuyla oluşturulabilir.');
         }
         // Trip and vehicle odometer are committed atomically. Retrying the same
         // trip ID/signature is a no-op and cannot increment the odometer twice.
-        await createCompanyTrip(trip, user.id);
+        // The boolean also prevents duplicate success notifications on retries.
+        tripWasCreated = await createCompanyTrip(trip, user.id);
       }
 
       const matchingAssignments = assignments.filter(
@@ -563,17 +565,19 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         ),
       );
 
-      const notification: AppNotification = {
-        id: createId('ntf'),
-        kind: 'system',
-        title: 'Sefer kaydedildi',
-        body: `${trip.plate} • ${trip.routeFrom} → ${trip.routeTo}. SHA-256 içerik özeti: ${trip.signature}`,
-        createdAt: new Date().toISOString(),
-        read: false,
-        outgoing: true,
-        severity: 'success',
-      };
-      publishNotification(notification, false);
+      if (tripWasCreated) {
+        const notification: AppNotification = {
+          id: createId('ntf'),
+          kind: 'system',
+          title: 'Sefer kaydedildi',
+          body: `${trip.plate} • ${trip.routeFrom} → ${trip.routeTo}. SHA-256 içerik özeti: ${trip.signature}`,
+          createdAt: new Date().toISOString(),
+          read: false,
+          outgoing: true,
+          severity: 'success',
+        };
+        publishNotification(notification, false);
+      }
     },
     [assignments, fleetStorage.isDemo, publishNotification, trips, user],
   );

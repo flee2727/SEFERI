@@ -444,20 +444,22 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   function handleLocation(location: Location.LocationObject) {
     const coords = location.coords;
+    const rawSpeedKmh = typeof coords.speed === 'number' && Number.isFinite(coords.speed)
+      ? coords.speed * 3.6
+      : 0;
     if (
-      !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
-      coords.accuracy == null || !Number.isFinite(coords.accuracy) || coords.accuracy > 100
+      !Number.isFinite(coords.latitude) || coords.latitude < -90 || coords.latitude > 90 ||
+      !Number.isFinite(coords.longitude) || coords.longitude < -180 || coords.longitude > 180 ||
+      coords.accuracy == null || !Number.isFinite(coords.accuracy) ||
+      coords.accuracy < 0 || coords.accuracy > 100 ||
+      !Number.isFinite(rawSpeedKmh) || rawSpeedKmh < 0 || rawSpeedKmh > 250
     ) {
-      if (!isDemo) setLiveSyncIssue('GPS doğruluğu 100 m sınırını aşıyor; bu konum kaydedilmedi.');
+      if (!isDemo) setLiveSyncIssue('GPS verisi doğrulama sınırlarını aşıyor; bu konum kaydedilmedi.');
       return;
     }
     gpsFixRef.current = true;
     setGpsReady(true);
-    const nextSpeed = clamp(
-      typeof coords.speed === 'number' && Number.isFinite(coords.speed) ? coords.speed * 3.6 : 0,
-      0,
-      220,
-    );
+    const nextSpeed = clamp(rawSpeedKmh, 0, 250);
 
     setSpeed(nextSpeed);
     speedRef.current = nextSpeed;

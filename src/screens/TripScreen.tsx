@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
@@ -163,6 +164,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const locationSessionRef = useRef(0);
   const startTimeRef = useRef<number | null>(null);
   const tripDraftRef = useRef<TripRecord | null>(null);
+  const saveInFlightRef = useRef(false);
+  const pendingTripStorageKey = user?.id ? `@seferi/pending-trip:${user.id}:v1` : null;
   const activeTripIdRef = useRef<string | null>(null);
   const lastLiveWriteRef = useRef(0);
   const liveDocumentWrittenRef = useRef(false);
@@ -197,6 +200,44 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       });
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingTripStorageKey || !user?.id) return;
+    let active = true;
+    AsyncStorage.getItem(pendingTripStorageKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const pending = JSON.parse(raw) as TripRecord;
+        if (
+          pending.driverId !== user.id ||
+          pending.companyCode !== (user.companyCode ?? '') ||
+          typeof pending.signature !== 'string' || !pending.signature ||
+          typeof pending.id !== 'string' || !pending.id
+        ) return;
+
+        tripDraftRef.current = pending;
+        activeTripIdRef.current = pending.id;
+        setRouteFrom(pending.routeFrom);
+        setRouteTo(pending.routeTo);
+        setTripType(pending.tripType);
+        setDeliveryStatus(pending.deliveryStatus);
+        setDeliveryNote(pending.deliveryNote ?? '');
+        setTrailerLocked(pending.trailerLocked);
+        setTrailerSealed(pending.trailerSealed);
+        setSealNo(pending.sealNo ?? '');
+        setColdChain(pending.coldChain);
+        setPrePhoto(pending.preTripPhoto);
+        setPostPhoto(pending.postTripPhoto);
+        setStage('delivery');
+        setError('Tamamlanmamış sefer taslağı geri yüklendi. Aynı kayıt güvenli biçimde yeniden gönderilebilir.');
+      })
+      .catch((restoreError) => {
+        console.warn('[trip] bekleyen sefer taslağı geri yüklenemedi', restoreError);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pendingTripStorageKey, user?.id, user?.companyCode]);
 
   useEffect(() => {
     if (stage !== 'driving') return;
@@ -697,7 +738,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   }
 
   async function finalizeTrip() {
-    if (!startTimeRef.current) return;
+    if (!startTimeRef.current && !tripDraftRef.current) return;
     if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000) {
       Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim notu en fazla 1.000 karakter olabilir.');
       return;
@@ -706,6 +747,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       Alert.alert('Mühür numarası gerekli', 'Mühür uygulandı olarak işaretlediğinizde gerçek mühür numarasını girin.');
       return;
     }
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setError(null);
     setStage('saving');
 
@@ -763,8 +806,15 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         tripDraftRef.current = trip;
       }
 
+      if (!pendingTripStorageKey) throw new Error('Sefer taslağı için kullanıcı oturumu bulunamadı.');
+      // Persist the signed draft before the remote transaction so a failed or
+      // interrupted save can be resumed after the screen/app is reopened.
+      await AsyncStorage.setItem(pendingTripStorageKey, JSON.stringify(trip));
       await addTrip(trip);
       setSavedTrip(trip);
+      void AsyncStorage.removeItem(pendingTripStorageKey).catch((storageError) => {
+        console.warn('[trip] tamamlanan taslak yerel depodan temizlenemedi', storageError);
+      });
       setStage('done');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
 
@@ -778,8 +828,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       }
     } catch (saveError) {
       console.error('[trip] kayıt hatası', saveError);
-      setError('Sefer kaydedilemedi. Lütfen tekrar deneyin.');
+      setError('Sefer tamamlanamadı. Taslak bu cihazda korundu; bağlantıyı kontrol edip aynı kaydı yeniden deneyin.');
       setStage('delivery');
+    } finally {
+      saveInFlightRef.current = false;
     }
   }
 

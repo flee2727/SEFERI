@@ -2,10 +2,9 @@ import {
   addDoc,
   collection,
   doc,
-  getDoc,
   onSnapshot,
   query,
-  setDoc,
+  runTransaction,
   serverTimestamp,
   where,
 } from "firebase/firestore";
@@ -96,38 +95,58 @@ export async function saveTrip(
   return tripRef.id;
 }
 
-/** Persist an active SEFERÎ trip under the caller's company and stable trip ID. */
+/**
+ * Atomically creates a trip and applies its odometer increment exactly once.
+ * A stable trip ID makes retries idempotent; transaction rollback prevents a
+ * partially saved trip with a separately incremented vehicle odometer.
+ */
 export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<boolean> {
-  if (!uid || trip.driverId !== uid || !trip.companyCode) {
-    throw new Error("Sefer kullanıcı ve şirket bilgisiyle eşleşmiyor.");
+  if (
+    !uid || trip.driverId !== uid || !trip.companyCode || !trip.id ||
+    !trip.signature || !Number.isFinite(trip.distanceKm) ||
+    trip.distanceKm < 0 || trip.distanceKm > 100000
+  ) {
+    throw new Error("Sefer kullanıcı, şirket veya ölçüm bilgileriyle eşleşmiyor.");
   }
 
   const tripRef = doc(db, "trips", trip.id);
+  const vehicleRef = doc(db, "vehicles", trip.vehicleId);
   const record = removeUndefined(trip) as Record<string, unknown>;
-  // Camera cache URIs are device-local and must not be treated as uploaded assets.
   delete record.preTripPhoto;
   delete record.postTripPhoto;
 
-  try {
-    await setDoc(tripRef, {
-      ...record,
-      createdAt: serverTimestamp(),
+  return runTransaction(db, async (transaction) => {
+    const existingTrip = await transaction.get(tripRef);
+    if (existingTrip.exists()) {
+      const existing = existingTrip.data();
+      if (
+        existing.driverId === uid &&
+        existing.companyCode === trip.companyCode &&
+        existing.signature === trip.signature
+      ) return false;
+      throw new Error("Bu sefer kimliği başka bir kayıtla kullanılmış. Mevcut kayıt korundu.");
+    }
+
+    const vehicleSnapshot = await transaction.get(vehicleRef);
+    if (!vehicleSnapshot.exists()) {
+      throw new Error("Sefer aracı bulunamadı. Kayıt güvenli biçimde tamamlanmadı.");
+    }
+    const vehicle = vehicleSnapshot.data();
+    if (vehicle.companyCode !== trip.companyCode) {
+      throw new Error("Sefer aracı seçili şirketle eşleşmiyor. Kayıt durduruldu.");
+    }
+    const currentOdometer = vehicle.odometerKm;
+    if (typeof currentOdometer !== "number" || !Number.isFinite(currentOdometer) || currentOdometer < 0) {
+      throw new Error("Araç kilometre bilgisi geçersiz. Sefer kaydı tamamlanmadı.");
+    }
+
+    transaction.set(tripRef, { ...record, createdAt: serverTimestamp(), odometerApplied: true });
+    transaction.update(vehicleRef, {
+      status: "idle",
+      odometerKm: currentOdometer + Math.round(trip.distanceKm),
     });
     return true;
-  } catch (writeError) {
-    // A retry after a lost acknowledgement must not duplicate or overwrite a trip.
-    // Existing documents are readable only by their company members under the rules.
-    try {
-      const existing = await getDoc(tripRef);
-      const data = existing.data();
-      if (existing.exists() && data?.driverId === uid && data.companyCode === trip.companyCode && data.signature === trip.signature) {
-        return false;
-      }
-    } catch {
-      // Preserve the original write error; this can also be an offline read.
-    }
-    throw writeError;
-  }
+  });
 }
 
 function mapCompanyTrip(id: string, data: Record<string, unknown>): TripRecord | null {

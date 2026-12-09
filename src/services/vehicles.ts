@@ -17,12 +17,19 @@ const vehicleStatuses = new Set(['idle', 'active', 'maintenance']);
 
 function mapVehicle(id: string, data: Record<string, unknown>): Vehicle | null {
   if (
-    typeof data.plate !== 'string' || typeof data.brand !== 'string' ||
-    typeof data.model !== 'string' || typeof data.type !== 'string' ||
-    typeof data.coldChain !== 'boolean' || typeof data.odometerKm !== 'number' ||
-    typeof data.fuelConsumption !== 'number' || !vehicleStatuses.has(String(data.status)) ||
+    typeof data.plate !== 'string' || data.plate.trim().length === 0 || data.plate.length > 24 ||
+    typeof data.brand !== 'string' || data.brand.trim().length === 0 ||
+    typeof data.model !== 'string' || data.model.trim().length === 0 ||
+    typeof data.type !== 'string' || data.type.trim().length === 0 ||
+    typeof data.coldChain !== 'boolean' ||
+    typeof data.odometerKm !== 'number' || !Number.isFinite(data.odometerKm) || data.odometerKm < 0 ||
+    typeof data.fuelConsumption !== 'number' || !Number.isFinite(data.fuelConsumption) || data.fuelConsumption < 0 ||
+    !vehicleStatuses.has(String(data.status)) ||
     typeof data.maintenanceDue !== 'string' || typeof data.inspectionDue !== 'string' ||
-    typeof data.insuranceDue !== 'string' || typeof data.createdAt !== 'string'
+    typeof data.insuranceDue !== 'string' || typeof data.createdAt !== 'string' ||
+    !Number.isFinite(Date.parse(data.createdAt)) ||
+    (data.driverId !== undefined && typeof data.driverId !== 'string') ||
+    (data.driverName !== undefined && typeof data.driverName !== 'string')
   ) return null;
 
   return {

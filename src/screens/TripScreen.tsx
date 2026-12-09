@@ -54,6 +54,8 @@ import {
   stopBackgroundLiveLocation,
   type LiveLocationInput,
 } from '../services/liveLocations';
+import { captureTripPhoto } from '../services/camera';
+import { requestTripLocationPermission, watchTripLocation } from '../services/location';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
 import type { HealthState, MapMarker, TripEvent, TripRecord } from '../types';
 
@@ -350,20 +352,17 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   async function beginLocationTracking() {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const { status } = await requestTripLocationPermission();
       if (status !== 'granted') {
         setGpsReady(false);
         setLiveSyncIssue('Konum izni verilmedi; sefer GPS verisi kaydedilmeyecek.');
         return;
       }
-      locationSubscription.current = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.High,
-          timeInterval: 1000,
-          distanceInterval: 3,
-        },
-        handleLocation,
-      );
+      locationSubscription.current = await watchTripLocation(handleLocation, {
+        accuracy: Location.Accuracy.High,
+        timeInterval: 1000,
+        distanceInterval: 3,
+      });
       if (!isDemo && user?.role === 'driver' && user.companyCode) {
         const backgroundPermission = await Location.getBackgroundPermissionsAsync();
         let shouldRequestBackground = backgroundPermission.status === 'granted';
@@ -549,8 +548,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     }
 
     try {
-      const photo = await cameraRef.current?.takePictureAsync({ quality: 0.55, skipProcessing: true });
-      if (!photo?.uri) throw new Error('Fotoğraf alınamadı');
+      const photo = await captureTripPhoto(cameraRef.current);
       tap();
       if (target === 'pre') {
         await startDriving(photo.uri);

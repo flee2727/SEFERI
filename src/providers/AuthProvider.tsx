@@ -182,33 +182,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        setEmailVerified(firebaseUser.emailVerified);
-        if (!firebaseUser.emailVerified) {
+        await firebaseUser.reload();
+        const verifiedUser = auth.currentUser ?? firebaseUser;
+        if (!mounted || requestId !== currentRequest) return;
+        setEmailVerified(verifiedUser.emailVerified);
+        if (!verifiedUser.emailVerified) {
           setUser(null);
           setProfileIssue('E-posta adresinizi doğrulamak için gönderdiğimiz bağlantıyı açın. Ardından yeniden giriş yapın.');
           setStatus('profileRequired');
           return;
         }
 
-        const profileSnapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
+        await verifiedUser.getIdToken(true);
+        const profileSnapshot = await getDoc(doc(db, 'users', verifiedUser.uid));
         if (!mounted || requestId !== currentRequest) return;
         const profile = profileSnapshot.data();
 
         if (profile?.accountStatus === 'pending' && profile?.requestedRole === 'manager' && profile?.requestedCompanyName) {
           try {
             await registerCompanyWithManager({
-              managerUid: firebaseUser.uid,
-              managerName: profile.name ?? firebaseUser.displayName ?? 'Şirket Yetkilisi',
+              managerUid: verifiedUser.uid,
+              managerName: profile.name ?? verifiedUser.displayName ?? 'Şirket Yetkilisi',
               companyName: profile.requestedCompanyName,
             });
-            const refreshedSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+            const refreshedSnap = await getDoc(doc(db, 'users', verifiedUser.uid));
             const refreshedData = refreshedSnap.data();
             if (refreshedData?.accountStatus === 'active') {
               setProfileIssue(null);
               setUser({
-                id: firebaseUser.uid,
+                id: verifiedUser.uid,
                 name: refreshedData.name,
-                email: firebaseUser.email ?? '',
+                email: verifiedUser.email ?? '',
                 role: 'manager',
                 companyCode: refreshedData.companyCode,
                 companyName: refreshedData.companyName,
@@ -241,15 +245,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         setProfileIssue(null);
         setUser({
-          id: firebaseUser.uid,
+          id: verifiedUser.uid,
           name,
-          email: firebaseUser.email ?? '',
+          email: verifiedUser.email ?? '',
           role,
           companyCode,
           companyName,
           createdAt: typeof profile.createdAt === 'string'
             ? profile.createdAt
-            : firebaseUser.metadata.creationTime ?? new Date().toISOString(),
+            : verifiedUser.metadata.creationTime ?? new Date().toISOString(),
         });
       } catch {
         if (!mounted || requestId !== currentRequest) return;

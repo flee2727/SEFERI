@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 
@@ -137,24 +136,87 @@ export async function approveDriver(input: {
   const currentUid = auth.currentUser?.uid;
   if (!currentUid) throw new Error('Yönetici oturumu doğrulanamadı.');
 
+  const managerRef = doc(db, 'users', currentUid);
   const driverRef = doc(db, 'users', input.driverUid);
-  await updateDoc(driverRef, {
-    role: 'driver',
-    accountStatus: 'active',
-    companyCode: input.companyCode,
-    companyName: input.companyName,
-    updatedAt: serverTimestamp(),
+
+  await runTransaction(db, async (transaction) => {
+    const [managerSnap, driverSnap] = await Promise.all([
+      transaction.get(managerRef),
+      transaction.get(driverRef),
+    ]);
+
+    const manager = managerSnap.data();
+    const driver = driverSnap.data();
+
+    if (
+      !managerSnap.exists()
+      || manager?.role !== 'manager'
+      || manager?.accountStatus !== 'active'
+      || manager?.companyCode !== input.companyCode
+      || manager?.companyName !== input.companyName
+    ) {
+      throw new Error('Bu şirket için yönetici yetkiniz doğrulanamadı.');
+    }
+
+    if (
+      !driverSnap.exists()
+      || driver?.role !== 'pending'
+      || driver?.accountStatus !== 'pending'
+      || driver?.requestedRole !== 'driver'
+      || driver?.requestedCompanyCode !== input.companyCode
+    ) {
+      throw new Error('Başvuru artık beklemede değil veya bu şirkete ait değil.');
+    }
+
+    transaction.update(driverRef, {
+      role: 'driver',
+      accountStatus: 'active',
+      companyCode: input.companyCode,
+      companyName: input.companyName,
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 
-export async function rejectDriver(driverUid: string) {
+export async function rejectDriver(driverUid: string, companyCode: string) {
   const currentUid = auth.currentUser?.uid;
   if (!currentUid) throw new Error('Yönetici oturumu doğrulanamadı.');
 
+  const managerRef = doc(db, 'users', currentUid);
   const driverRef = doc(db, 'users', driverUid);
-  await updateDoc(driverRef, {
-    accountStatus: 'rejected',
-    requestedCompanyCode: '',
-    updatedAt: serverTimestamp(),
+
+  await runTransaction(db, async (transaction) => {
+    const [managerSnap, driverSnap] = await Promise.all([
+      transaction.get(managerRef),
+      transaction.get(driverRef),
+    ]);
+
+    const manager = managerSnap.data();
+    const driver = driverSnap.data();
+
+    if (
+      !managerSnap.exists()
+      || manager?.role !== 'manager'
+      || manager?.accountStatus !== 'active'
+      || manager?.companyCode !== companyCode
+    ) {
+      throw new Error('Bu şirket için yönetici yetkiniz doğrulanamadı.');
+    }
+
+    if (
+      !driverSnap.exists()
+      || driver?.role !== 'pending'
+      || driver?.accountStatus !== 'pending'
+      || driver?.requestedRole !== 'driver'
+      || driver?.requestedCompanyCode !== companyCode
+    ) {
+      throw new Error('Başvuru artık beklemede değil veya bu şirkete ait değil.');
+    }
+
+    transaction.update(driverRef, {
+      accountStatus: 'rejected',
+      requestedCompanyCode: '',
+      updatedAt: serverTimestamp(),
+    });
   });
 }

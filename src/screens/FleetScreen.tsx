@@ -363,6 +363,38 @@ export function FleetScreen() {
           title="Filo"
         />
 
+        <GlassCard padding={16} style={{ marginBottom: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+              <View style={styles.unassignedIcon}>
+                <Ionicons color={colors.turquoise} name="business-outline" size={18} />
+              </View>
+              <View>
+                <Text style={styles.pendingName}>Şirket bilgileri</Text>
+                <Text style={styles.pendingEmail}>Yönetici hesabı ve şirket kodu</Text>
+              </View>
+            </View>
+            <Pill label="AKTİF" tone="success" />
+          </View>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', marginBottom: 10 }}>
+            {user?.companyName ?? 'Şirket adı bulunamadı'}
+          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryLabel}>ŞİRKET KODU</Text>
+              <Text selectable style={{ color: colors.turquoise, fontSize: 15, fontWeight: '800', letterSpacing: 1.1 }}>
+                {user?.companyCode ?? '—'}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <Text style={styles.summaryLabel}>YETKİLİ</Text>
+              <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>
+                {user?.name ?? '—'}
+              </Text>
+            </View>
+          </View>
+        </GlassCard>
+
         {vehiclesSyncError ? (
           <GlassCard padding={14} style={styles.syncErrorCard}>
             <Text style={styles.syncErrorText}>{vehiclesSyncError}</Text>

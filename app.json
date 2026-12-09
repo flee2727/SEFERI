@@ -31,7 +31,8 @@
         }
       ],
       "expo-router",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "./plugins/with-workmanager-proguard"
     ],
     "android": {
       "permissions": [

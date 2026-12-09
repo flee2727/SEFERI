@@ -757,7 +757,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       let trip = tripDraftRef.current;
       if (!trip) {
         const end = Date.now();
-        const durationSeconds = Math.max(1, Math.floor((end - startTimeRef.current) / 1000));
+        const tripStartTime = startTimeRef.current;
+        if (tripStartTime === null) throw new Error('Sefer başlangıç zamanı bulunamadı.');
+        const durationSeconds = Math.max(1, Math.floor((end - tripStartTime) / 1000));
         const finalEvents = eventsRef.current;
         const finalScore = scoreFromEvents(finalEvents);
         const finalFuel = estimateFuel(distanceRef.current, myVehicle?.fuelConsumption ?? 31.5);
@@ -773,7 +775,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           coDriver: tripType === 'shared' ? coDriver.trim() || undefined : undefined,
           routeFrom: routeFrom.trim() || 'Bilinmeyen çıkış',
           routeTo: routeTo.trim() || 'Bilinmeyen varış',
-          startTime: new Date(startTimeRef.current).toISOString(),
+          startTime: new Date(tripStartTime).toISOString(),
           endTime: new Date(end).toISOString(),
           durationSeconds,
           distanceKm: Number(distanceRef.current.toFixed(2)),

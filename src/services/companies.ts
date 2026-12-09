@@ -27,8 +27,8 @@ export async function registerCompanyWithManager(input: {
   companyName: string;
 }): Promise<Company> {
   const companyName = input.companyName.trim();
-  if (companyName.length < 2) {
-    throw new Error('Şirket adı en az 2 karakter olmalıdır.');
+  if (companyName.length < 2 || companyName.length > 120) {
+    throw new Error('Şirket adı 2 ile 120 karakter arasında olmalıdır.');
   }
 
   const currentUser = auth.currentUser;

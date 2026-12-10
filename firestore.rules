@@ -229,6 +229,8 @@ service cloud.firestore {
             && profile(request.auth.uid).companyCode == companyCode);
         allow list: if isManagerFor(companyCode);
         allow create: if isManagerFor(companyCode)
+          && (lockId == 'vehicle_' + request.resource.data.vehicleId
+            || lockId == 'driver_' + request.resource.data.driverId)
           && request.resource.data.keys().hasOnly(['assignmentId', 'companyCode', 'driverId', 'vehicleId'])
           && request.resource.data.assignmentId is string
           && request.resource.data.companyCode == companyCode
@@ -238,10 +240,11 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(request.resource.data.assignmentId)).data.driverId == request.resource.data.driverId
           && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(request.resource.data.assignmentId)).data.vehicleId == request.resource.data.vehicleId;
         allow update: if false;
-        allow delete: if isManagerFor(companyCode)
-          || (isActiveDriver()
-            && profile(request.auth.uid).companyCode == companyCode
-            && resource.data.driverId == request.auth.uid);
+        allow delete: if (isManagerFor(companyCode)
+            || (isActiveDriver()
+              && profile(request.auth.uid).companyCode == companyCode
+              && resource.data.driverId == request.auth.uid))
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(resource.data.assignmentId)).data.status == 'completed';
       }
 
       match /assignments/{assignmentId} {

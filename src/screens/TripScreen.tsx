@@ -678,7 +678,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     }
   }
 
-  function finishDriving() {
+  async function finishDriving() {
     if (!isDemo && !gpsFixRef.current) {
       Alert.alert('GPS konumu alınmadı', 'Doğrulanabilir bir GPS noktası olmadan seferi bitiremezsiniz. Konum iznini ve cihaz GPS’ini kontrol edin.');
       return;
@@ -687,7 +687,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     locationSubscription.current?.remove();
     locationSubscription.current = null;
     stopSensors();
-    void markLiveLocationIdle();
+    setFinishing(true);
+    await markLiveLocationIdle();
     setFinishing(false);
     setStage('postPhoto');
   }
@@ -722,12 +723,12 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       {
         text: 'İptal et',
         style: 'destructive',
-        onPress: () => {
+        onPress: async () => {
           locationSessionRef.current += 1;
           locationSubscription.current?.remove();
           locationSubscription.current = null;
           stopSensors();
-          void markLiveLocationIdle();
+          await markLiveLocationIdle();
           onCancel();
         },
       },

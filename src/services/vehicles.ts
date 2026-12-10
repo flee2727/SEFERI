@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   setDoc,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 
@@ -112,11 +111,15 @@ export async function updateCompanyVehicleDriver(
   if (!companyCode || !vehicleId) throw new Error('Şirket ve araç bilgisi gerekli.');
   const vehicleRef = doc(db, 'vehicles', vehicleId);
   const lockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `vehicle_${vehicleId}`);
+  const driverLockRef = driverId
+    ? doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${driverId}`)
+    : null;
   const driverRef = driverId ? doc(db, 'users', driverId) : null;
 
   await runTransaction(db, async (transaction) => {
     const vehicleSnapshot = await transaction.get(vehicleRef);
     const lockSnapshot = await transaction.get(lockRef);
+    const driverLockSnapshot = driverLockRef ? await transaction.get(driverLockRef) : null;
     const driverSnapshot = driverRef ? await transaction.get(driverRef) : null;
 
     if (!vehicleSnapshot.exists() || vehicleSnapshot.data().companyCode !== companyCode) {
@@ -124,6 +127,9 @@ export async function updateCompanyVehicleDriver(
     }
     if (lockSnapshot.exists()) {
       throw new Error('Bu aracın bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (driverLockSnapshot?.exists()) {
+      throw new Error('Bu sürücünün başka bir bekleyen sefer ataması var. Önce seferi tamamlayın.');
     }
     if (driverId) {
       if (

@@ -286,6 +286,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const email = normalizeEmail(emailInput);
     if (!email || !password) throw authError('E-posta ve şifre alanlarını doldurun.');
 
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] gerçek oturum öncesi arka plan konumu durdurulamadı', error);
+    });
     await removeKey('@seferi/demo-session:v1');
     try {
       await signInWithEmailAndPassword(auth, email, password);
@@ -347,6 +350,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (input.role === 'manager' && (requestedCompanyName.length < 2 || requestedCompanyName.length > 120)) {
       throw authError('Şirket adı 2 ile 120 karakter arasında olmalıdır.');
     }
+
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] kayıt öncesi arka plan konumu durdurulamadı', error);
+    });
 
     try {
       const credential = await createUserWithEmailAndPassword(auth, email, password);

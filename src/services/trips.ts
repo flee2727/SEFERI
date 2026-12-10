@@ -126,19 +126,16 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
     const vehicleSnapshot = await transaction.get(vehicleRef);
     const vehicleLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `vehicle_${trip.vehicleId}`);
     const vehicleLockSnapshot = await transaction.get(vehicleLockRef);
-    let assignmentRef: ReturnType<typeof doc> | null = null;
-    let assignmentSnapshot: Awaited<ReturnType<typeof transaction.get>> | null = null;
-    let driverLockRef: ReturnType<typeof doc> | null = null;
-    let driverLockSnapshot: Awaited<ReturnType<typeof transaction.get>> | null = null;
+    let completedAssignmentId: string | undefined;
 
     if (vehicleLockSnapshot.exists()) {
       const lock = vehicleLockSnapshot.data();
       if (lock.companyCode !== trip.companyCode || lock.vehicleId !== trip.vehicleId || lock.driverId !== uid || typeof lock.assignmentId !== "string") {
         throw new Error("Araçta başka bir sürücüye ait etkin sefer kilidi var. Kayıt durduruldu.");
       }
-      assignmentRef = doc(db, "companies", trip.companyCode, "assignments", lock.assignmentId);
-      driverLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`);
-      [assignmentSnapshot, driverLockSnapshot] = await Promise.all([
+      const assignmentRef = doc(db, "companies", trip.companyCode, "assignments", lock.assignmentId);
+      const driverLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`);
+      const [assignmentSnapshot, driverLockSnapshot] = await Promise.all([
         transaction.get(assignmentRef),
         transaction.get(driverLockRef),
       ]);
@@ -152,6 +149,7 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
       ) {
         throw new Error("Sefer ataması tutarsız. Kilitler doğrulanamadığı için kayıt durduruldu.");
       }
+      completedAssignmentId = lock.assignmentId;
     }
 
     if (!vehicleSnapshot.exists()) {
@@ -186,12 +184,15 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
       status: "idle",
       odometerKm: nextOdometer,
     });
-    if (assignmentRef && assignmentSnapshot?.exists() && driverLockRef && driverLockSnapshot?.exists()) {
-      transaction.update(assignmentRef, { status: "completed" });
+    if (completedAssignmentId) {
+      transaction.update(
+        doc(db, "companies", trip.companyCode, "assignments", completedAssignmentId),
+        { status: "completed" },
+      );
       transaction.delete(vehicleLockRef);
-      transaction.delete(driverLockRef);
+      transaction.delete(doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`));
     }
-    return { created: true, completedAssignmentId: assignmentSnapshot?.exists() ? assignmentRef?.id : undefined };
+    return { created: true, completedAssignmentId };
     });
   } catch (writeError) {
     // A retry after a lost acknowledgement may encounter the already-created

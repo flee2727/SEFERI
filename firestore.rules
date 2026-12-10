@@ -326,6 +326,10 @@ service cloud.firestore {
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == resource.data.driverId
             || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(request.resource.data.driverId)))
+          && (!('driverId' in resource.data)
+            || resource.data.driverId == null
+            || request.resource.data.driverId == resource.data.driverId
+            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(resource.data.driverId)))
           && request.resource.data.companyCode == resource.data.companyCode
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == null

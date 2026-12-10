@@ -277,3 +277,33 @@ test("manager can complete an assignment and release both locks atomically", asy
   batch.delete(doc(db, "companies/ACME/assignmentLocks/driver_driver-1"));
   await assertSucceeds(batch.commit());
 });
+
+test("a manager from another company cannot reject a driver application", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/other-manager"), {
+      role: "manager", accountStatus: "active", companyCode: "OTHER",
+      name: "Other Manager", email: "other-manager@example.test",
+    });
+    await setDoc(doc(context.firestore(), "users/pending-driver"), {
+      role: "pending",
+      accountStatus: "pending",
+      requestedRole: "driver",
+      requestedCompanyCode: "ACME",
+      requestedCompanyName: "",
+      companyCode: "",
+      companyName: "",
+      name: "Pending Driver",
+      email: "pending-driver@example.test",
+    });
+  });
+  const db = env.authenticatedContext("other-manager", {
+    email: "other-manager@example.test",
+    email_verified: true,
+  }).firestore();
+  await assertFails(updateDoc(doc(db, "users/pending-driver"), {
+    accountStatus: "rejected",
+    requestedCompanyCode: "",
+    updatedAt: serverTimestamp(),
+  }));
+});

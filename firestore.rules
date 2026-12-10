@@ -145,6 +145,7 @@ service cloud.firestore {
         || (isManagerFor(resource.data.requestedCompanyCode)
           && resource.data.role == 'pending'
           && resource.data.accountStatus == 'pending'
+          && resource.data.requestedRole == 'driver'
           && resource.data.requestedCompanyCode == profile(request.auth.uid).companyCode
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'accountStatus', 'requestedCompanyCode', 'updatedAt'

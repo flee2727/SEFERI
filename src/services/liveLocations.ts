@@ -82,26 +82,38 @@ async function updateSavedContext(input: LiveLocationInput) {
 
 export async function startBackgroundLiveLocation(context: BackgroundContext) {
   if (Platform.OS === 'web') return false;
-  await AsyncStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify(context));
+
+  // Stop the previous task before replacing its context. This prevents a task
+  // belonging to the previous session from observing a newly stored driver.
   if (await Location.hasStartedLocationUpdatesAsync(BACKGROUND_TASK)) {
     await Location.stopLocationUpdatesAsync(BACKGROUND_TASK);
   }
-  await Location.startLocationUpdatesAsync(BACKGROUND_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: 15_000,
-    distanceInterval: 25,
-    deferredUpdatesInterval: 30_000,
-    deferredUpdatesDistance: 25,
-    pausesUpdatesAutomatically: true,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: {
-      notificationTitle: 'SEFERÎ sefer takibi',
-      notificationBody: 'Sefer sırasında konumunuz şirket yöneticisiyle paylaşılıyor.',
-      notificationColor: '#35E0E8',
-      killServiceOnDestroy: true,
-    },
-  });
-  return true;
+
+  await AsyncStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify(context));
+  try {
+    await Location.startLocationUpdatesAsync(BACKGROUND_TASK, {
+      accuracy: Location.Accuracy.Balanced,
+      timeInterval: 15_000,
+      distanceInterval: 25,
+      deferredUpdatesInterval: 30_000,
+      deferredUpdatesDistance: 25,
+      pausesUpdatesAutomatically: true,
+      showsBackgroundLocationIndicator: true,
+      foregroundService: {
+        notificationTitle: 'SEFERÎ sefer takibi',
+        notificationBody: 'Sefer sırasında konumunuz şirket yöneticisiyle paylaşılıyor.',
+        notificationColor: '#35E0E8',
+        killServiceOnDestroy: true,
+      },
+    });
+    return true;
+  } catch (startError) {
+    // Do not leave a context that could be mistaken for an active GPS session.
+    await AsyncStorage.removeItem(ACTIVE_CONTEXT_KEY).catch((storageError) => {
+      console.warn('[gps] başarısız başlatma sonrası bağlam temizlenemedi', storageError);
+    });
+    throw startError;
+  }
 }
 
 export async function stopBackgroundLiveLocation() {

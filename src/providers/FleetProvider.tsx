@@ -523,6 +523,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       let tripWasCreated = true;
+      let completedAssignmentId: string | undefined;
       if (!fleetStorage.isDemo) {
         if (!user || user.role !== 'driver') {
           throw new Error('Sefer kaydı yalnızca yetkili sürücü oturumuyla oluşturulabilir.');
@@ -530,32 +531,19 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         // Trip and vehicle odometer are committed atomically. Retrying the same
         // trip ID/signature is a no-op and cannot increment the odometer twice.
         // The boolean also prevents duplicate success notifications on retries.
-        tripWasCreated = await createCompanyTrip(trip, user.id);
+        const result = await createCompanyTrip(trip, user.id);
+        tripWasCreated = result.created;
+        completedAssignmentId = result.completedAssignmentId;
       }
 
       const matchingAssignments = assignments.filter(
         (assignment) =>
           assignment.driverId === trip.driverId &&
           assignment.vehicleId === trip.vehicleId &&
-          assignment.status === 'assigned',
+          assignment.status === 'assigned' &&
+          (fleetStorage.isDemo || assignment.id === completedAssignmentId),
       );
-
-      let assignmentsCompleted = fleetStorage.isDemo;
-      if (!fleetStorage.isDemo && user?.companyCode && matchingAssignments.length > 0) {
-        try {
-          await Promise.all(
-            matchingAssignments.map((assignment) =>
-              completeCompanyAssignment(user.companyCode, assignment.id),
-            ),
-          );
-          assignmentsCompleted = true;
-        } catch (error) {
-          // The trip and vehicle odometer may already be committed. Do not reject
-          // the trip save and make the driver retry the same odometer increment.
-          console.warn('[assignments] sefer tamamlandı ancak atama durumu güncellenemedi', error);
-          setVehiclesSyncError('Sefer kaydedildi ancak atama durumu eşitlenemedi.');
-        }
-      }
+      const assignmentsCompleted = fleetStorage.isDemo || Boolean(completedAssignmentId);
 
       // A retried save must not duplicate the same trip in local history.
       setTrips((current) => [trip, ...current.filter((item) => item.id !== trip.id)]);

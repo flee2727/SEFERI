@@ -1,0 +1,137 @@
+const fs = require("node:fs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require("@firebase/rules-unit-testing");
+const {
+  doc,
+  setDoc,
+  writeBatch,
+  updateDoc,
+  deleteDoc,
+} = require("firebase/firestore");
+
+const PROJECT_ID = "demo-seferi-rules";
+let env;
+
+const manager = {
+  uid: "manager-1",
+  token: { email: "manager@example.test", email_verified: true },
+};
+const driver = {
+  uid: "driver-1",
+  token: { email: "driver@example.test", email_verified: true },
+};
+
+async function seed() {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "users/manager-1"), {
+      role: "manager", accountStatus: "active", companyCode: "ACME",
+      name: "Manager", email: "manager@example.test",
+    });
+    await setDoc(doc(db, "users/driver-1"), {
+      role: "driver", accountStatus: "active", companyCode: "ACME",
+      name: "Driver", email: "driver@example.test",
+    });
+    await setDoc(doc(db, "companies/ACME"), {
+      code: "ACME", name: "Acme Fleet", ownerUid: "manager-1",
+    });
+    await setDoc(doc(db, "vehicles/vehicle-1"), {
+      companyCode: "ACME", driverId: "driver-1", driverName: "Driver",
+      plate: "27 ABC 123", vehicleLabel: "Truck", status: "idle",
+    });
+  });
+}
+
+function assignmentData() {
+  return {
+    id: "assignment-1",
+    companyCode: "ACME",
+    driverId: "driver-1",
+    driverName: "Driver",
+    vehicleId: "vehicle-1",
+    plate: "27 ABC 123",
+    vehicleLabel: "Truck",
+    routeFrom: "Gaziantep",
+    routeTo: "Ankara",
+    plannedAt: "2026-12-10T10:00:00.000Z",
+    status: "assigned",
+    createdAt: "2026-12-10T09:00:00.000Z",
+  };
+}
+
+async function createReservation(db) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "companies/ACME/assignments/assignment-1"), assignmentData());
+  const lock = {
+    assignmentId: "assignment-1",
+    companyCode: "ACME",
+    driverId: "driver-1",
+    vehicleId: "vehicle-1",
+  };
+  batch.set(doc(db, "companies/ACME/assignmentLocks/vehicle_vehicle-1"), lock);
+  batch.set(doc(db, "companies/ACME/assignmentLocks/driver_driver-1"), lock);
+  await batch.commit();
+}
+
+test.before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      host: "127.0.0.1",
+      port: 8080,
+      rules: fs.readFileSync("firestore.rules", "utf8"),
+    },
+  });
+});
+
+test.after(async () => {
+  await env.cleanup();
+});
+
+test("manager can atomically create an assignment and both reservation locks", async () => {
+  await seed();
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await assertSucceeds(createReservation(db));
+});
+
+test("a driver cannot create a company assignment", async () => {
+  await seed();
+  const db = env.authenticatedContext(driver.uid, driver.token).firestore();
+  await assertFails(setDoc(
+    doc(db, "companies/ACME/assignments/assignment-1"),
+    assignmentData(),
+  ));
+});
+
+test("a lock cannot be created without its matching assigned assignment", async () => {
+  await seed();
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await assertFails(setDoc(
+    doc(db, "companies/ACME/assignmentLocks/vehicle_vehicle-1"),
+    {
+      assignmentId: "missing-assignment",
+      companyCode: "ACME",
+      driverId: "driver-1",
+      vehicleId: "vehicle-1",
+    },
+  ));
+});
+
+test("manager can complete an assignment and release both locks atomically", async () => {
+  await seed();
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await createReservation(db);
+  const batch = writeBatch(db);
+  batch.update(doc(db, "companies/ACME/assignments/assignment-1"), {
+    status: "completed",
+  });
+  batch.delete(doc(db, "companies/ACME/assignmentLocks/vehicle_vehicle-1"));
+  batch.delete(doc(db, "companies/ACME/assignmentLocks/driver_driver-1"));
+  await assertSucceeds(batch.commit());
+});

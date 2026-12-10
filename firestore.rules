@@ -224,10 +224,10 @@ service cloud.firestore {
       }
 
       match /assignmentLocks/{lockId} {
-        allow read: if isManagerFor(companyCode)
+        allow get: if isManagerFor(companyCode)
           || (isActiveDriver()
-            && profile(request.auth.uid).companyCode == companyCode
-            && resource.data.driverId == request.auth.uid);
+            && profile(request.auth.uid).companyCode == companyCode);
+        allow list: if isManagerFor(companyCode);
         allow create: if isManagerFor(companyCode)
           && request.resource.data.keys().hasOnly(['assignmentId', 'companyCode', 'driverId', 'vehicleId'])
           && request.resource.data.assignmentId is string

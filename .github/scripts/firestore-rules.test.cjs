@@ -12,6 +12,7 @@ const {
   writeBatch,
   updateDoc,
   deleteDoc,
+  serverTimestamp,
 } = require("firebase/firestore");
 
 const PROJECT_ID = "demo-seferi-rules";
@@ -92,6 +93,45 @@ test.before(async () => {
 
 test.after(async () => {
   await env.cleanup();
+});
+
+test("pending verified manager can create company, code directory and active profile atomically", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/manager-1"), {
+      role: "pending",
+      accountStatus: "pending",
+      requestedRole: "manager",
+      requestedCompanyCode: "",
+      requestedCompanyName: "Acme Fleet",
+      companyCode: "",
+      companyName: "",
+      name: "Manager",
+      email: "manager@example.test",
+    });
+  });
+
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "companies/ACM123"), {
+    code: "ACM123",
+    name: "Acme Fleet",
+    ownerUid: manager.uid,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, "companyCodeDirectory/ACM123"), {
+    code: "ACM123",
+    active: true,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(doc(db, "users/manager-1"), {
+    role: "manager",
+    accountStatus: "active",
+    companyCode: "ACM123",
+    companyName: "Acme Fleet",
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
 });
 
 test("manager can atomically create an assignment and both reservation locks", async () => {

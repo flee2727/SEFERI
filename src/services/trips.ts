@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   runTransaction,
@@ -116,18 +117,12 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
   delete record.preTripPhoto;
   delete record.postTripPhoto;
 
-  return runTransaction(db, async (transaction) => {
-    const existingTrip = await transaction.get(tripRef);
-    if (existingTrip.exists()) {
-      const existing = existingTrip.data();
-      if (
-        existing.driverId === uid &&
-        existing.companyCode === trip.companyCode &&
-        existing.signature === trip.signature
-      ) return false;
-      throw new Error("Bu sefer kimliği başka bir kayıtla kullanılmış. Mevcut kayıt korundu.");
-    }
-
+  try {
+    // Do not pre-read tripRef: Firestore rules intentionally allow drivers to
+    // read only their existing company trips, not a not-yet-created document.
+    // The create-only trip rule rejects a duplicate set, rolling back the whole
+    // transaction (including the odometer update).
+    return await runTransaction(db, async (transaction) => {
     const vehicleSnapshot = await transaction.get(vehicleRef);
     if (!vehicleSnapshot.exists()) {
       throw new Error("Sefer aracı bulunamadı. Kayıt güvenli biçimde tamamlanmadı.");
@@ -162,7 +157,25 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
       odometerKm: nextOdometer,
     });
     return true;
-  });
+    });
+  } catch (writeError) {
+    // A retry after a lost acknowledgement may encounter the already-created
+    // trip. Read it only after the failed create attempt, when the document
+    // exists and the driver's own-trip read rule can authorize the lookup.
+    try {
+      const existingTrip = await getDoc(tripRef);
+      const existing = existingTrip.data();
+      if (
+        existingTrip.exists() &&
+        existing?.driverId === uid &&
+        existing.companyCode === trip.companyCode &&
+        existing.signature === trip.signature
+      ) return false;
+    } catch {
+      // Keep the original transaction error (permission, network, or validation).
+    }
+    throw writeError;
+  }
 }
 
 function mapCompanyTrip(id: string, data: Record<string, unknown>): TripRecord | null {

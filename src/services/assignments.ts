@@ -133,6 +133,12 @@ export async function completeCompanyAssignment(companyCode: string, assignmentI
       transaction.get(vehicleLockRef),
       transaction.get(driverLockRef),
     ]);
+    if (
+      (vehicleLock.exists() && vehicleLock.data().assignmentId !== assignmentId) ||
+      (driverLock.exists() && driverLock.data().assignmentId !== assignmentId)
+    ) {
+      throw new Error('Atama kilitleri başka bir seferle eşleşiyor. Durum değiştirilmedi.');
+    }
 
     transaction.update(assignmentRef, { status: 'completed' });
     if (vehicleLock.exists() && vehicleLock.data().assignmentId === assignmentId) {

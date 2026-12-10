@@ -540,6 +540,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
           assignment.status === 'assigned',
       );
 
+      let assignmentsCompleted = fleetStorage.isDemo;
       if (!fleetStorage.isDemo && user?.companyCode && matchingAssignments.length > 0) {
         try {
           await Promise.all(
@@ -547,6 +548,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
               completeCompanyAssignment(user.companyCode, assignment.id),
             ),
           );
+          assignmentsCompleted = true;
         } catch (error) {
           // The trip and vehicle odometer may already be committed. Do not reject
           // the trip save and make the driver retry the same odometer increment.
@@ -572,7 +574,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
             : vehicle,
         ),
       );
-      if (matchingAssignments.length > 0) {
+      if (matchingAssignments.length > 0 && assignmentsCompleted) {
         const completedIds = new Set(matchingAssignments.map((item) => item.id));
         setAssignments((current) =>
           current.map((assignment) =>

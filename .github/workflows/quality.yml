@@ -32,7 +32,7 @@ jobs:
         run: npm ci
 
       - name: Install isolated Firestore rules test tools
-        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
+        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing@5.0.2 firebase-tools
 
       - name: Firestore security rules tests (local emulator only)
         run: npx firebase emulators:exec --only firestore --project demo-seferi-rules "node .github/scripts/firestore-rules.test.cjs"

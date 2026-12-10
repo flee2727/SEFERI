@@ -22,6 +22,7 @@ import {
 } from '../data/seed';
 import { sha256 } from '../lib/utils';
 import { registerCompanyWithManager } from '../services/companies';
+import { stopBackgroundLiveLocation } from '../services/liveLocations';
 import { readJson, removeKey, storageKeys, writeJson } from '../services/storage';
 import type { Company, Role, SessionUser, UserRecord } from '../types';
 
@@ -174,6 +175,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!firebaseUser) {
+        await stopBackgroundLiveLocation().catch((error) => {
+          console.warn('[auth] çıkış sonrası arka plan konumu durdurulamadı', error);
+        });
+        if (!mounted || requestId !== currentRequest) return;
         setUser(null);
         setProfileIssue(null);
         setEmailVerified(false);
@@ -305,6 +310,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginDemo = useCallback(
     async (role: Role) => {
+      await stopBackgroundLiveLocation().catch((error) => {
+        console.warn('[auth] demo oturumu öncesi arka plan konumu durdurulamadı', error);
+      });
       await signOut(auth);
       await ensureSeedData();
       const email = role === 'manager' ? DEMO_MANAGER_EMAIL : DEMO_DRIVER_EMAIL;
@@ -370,6 +378,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] çıkış sırasında arka plan konumu durdurulamadı', error);
+    });
     await removeKey('@seferi/demo-session:v1');
     await signOut(auth);
     await removeKey(storageKeys.session);

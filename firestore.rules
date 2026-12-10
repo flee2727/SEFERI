@@ -10,6 +10,16 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
+    function vehicleLockPath(companyCode, vehicleId) {
+      let lockId = 'vehicle_' + vehicleId;
+      return /databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/$(lockId);
+    }
+
+    function driverLockPath(companyCode, driverId) {
+      let lockId = 'driver_' + driverId;
+      return /databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/$(lockId);
+    }
+
     function hasProfile(uid) {
       return signedIn() && exists(userPath(uid));
     }
@@ -275,10 +285,10 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.status == 'idle'
           && request.resource.data.plate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
           && request.resource.data.status == 'assigned'
-          && existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(request.resource.data.vehicleId))
-          && existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(request.resource.data.driverId))
-          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(request.resource.data.vehicleId)).data.assignmentId == assignmentId
-          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(request.resource.data.driverId)).data.assignmentId == assignmentId
+          && existsAfter(vehicleLockPath(companyCode, request.resource.data.vehicleId))
+          && existsAfter(driverLockPath(companyCode, request.resource.data.driverId))
+          && getAfter(vehicleLockPath(companyCode, request.resource.data.vehicleId)).data.assignmentId == assignmentId
+          && getAfter(driverLockPath(companyCode, request.resource.data.driverId)).data.assignmentId == assignmentId
           && request.resource.data.driverName is string
           && request.resource.data.driverName.size() <= 100
           && request.resource.data.vehicleLabel is string
@@ -301,8 +311,8 @@ service cloud.firestore {
           && resource.data.status == 'assigned'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'completed'
-          && !existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(resource.data.vehicleId))
-          && !existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(resource.data.driverId));
+          && !existsAfter(vehicleLockPath(companyCode, resource.data.vehicleId))
+          && !existsAfter(driverLockPath(companyCode, resource.data.driverId));
         allow delete: if false;
       }
     }
@@ -322,14 +332,14 @@ service cloud.firestore {
               && get(userPath(request.resource.data.driverId)).data.companyCode == request.resource.data.companyCode)));
       allow update: if isSystemAdmin()
         || (isManagerFor(resource.data.companyCode)
-          && !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/vehicle_$(vehicleId))
+          && !exists(vehicleLockPath(resource.data.companyCode, vehicleId))
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == resource.data.driverId
-            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(request.resource.data.driverId)))
+            || !exists(driverLockPath(resource.data.companyCode, request.resource.data.driverId)))
           && (!('driverId' in resource.data)
             || resource.data.driverId == null
             || request.resource.data.driverId == resource.data.driverId
-            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(resource.data.driverId)))
+            || !exists(driverLockPath(resource.data.companyCode, resource.data.driverId)))
           && request.resource.data.companyCode == resource.data.companyCode
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == null
@@ -348,10 +358,10 @@ service cloud.firestore {
           && request.resource.data.odometerKm <= resource.data.odometerKm + 100000);
       allow delete: if isSystemAdmin()
         || (isManagerFor(resource.data.companyCode)
-          && !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/vehicle_$(vehicleId))
+          && !exists(vehicleLockPath(resource.data.companyCode, vehicleId))
           && (!('driverId' in resource.data)
             || resource.data.driverId == null
-            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(resource.data.driverId))));
+            || !exists(driverLockPath(resource.data.companyCode, resource.data.driverId))));
     }
 
     match /trips/{tripId} {

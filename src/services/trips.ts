@@ -101,7 +101,7 @@ export async function saveTrip(
  * A stable trip ID makes retries idempotent; transaction rollback prevents a
  * partially saved trip with a separately incremented vehicle odometer.
  */
-export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<boolean> {
+export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<{ created: boolean; completedAssignmentId?: string }> {
   if (
     !uid || trip.driverId !== uid || !trip.companyCode.trim() ||
     !trip.id?.trim() || !trip.vehicleId?.trim() || !trip.signature?.trim() ||
@@ -124,6 +124,36 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
     // transaction (including the odometer update).
     return await runTransaction(db, async (transaction) => {
     const vehicleSnapshot = await transaction.get(vehicleRef);
+    const vehicleLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `vehicle_${trip.vehicleId}`);
+    const vehicleLockSnapshot = await transaction.get(vehicleLockRef);
+    let assignmentRef: ReturnType<typeof doc> | null = null;
+    let assignmentSnapshot: Awaited<ReturnType<typeof transaction.get>> | null = null;
+    let driverLockRef: ReturnType<typeof doc> | null = null;
+    let driverLockSnapshot: Awaited<ReturnType<typeof transaction.get>> | null = null;
+
+    if (vehicleLockSnapshot.exists()) {
+      const lock = vehicleLockSnapshot.data();
+      if (lock.companyCode !== trip.companyCode || lock.vehicleId !== trip.vehicleId || lock.driverId !== uid || typeof lock.assignmentId !== "string") {
+        throw new Error("Araçta başka bir sürücüye ait etkin sefer kilidi var. Kayıt durduruldu.");
+      }
+      assignmentRef = doc(db, "companies", trip.companyCode, "assignments", lock.assignmentId);
+      driverLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`);
+      [assignmentSnapshot, driverLockSnapshot] = await Promise.all([
+        transaction.get(assignmentRef),
+        transaction.get(driverLockRef),
+      ]);
+      if (
+        !assignmentSnapshot.exists() ||
+        assignmentSnapshot.data().status !== "assigned" ||
+        assignmentSnapshot.data().driverId !== uid ||
+        assignmentSnapshot.data().vehicleId !== trip.vehicleId ||
+        !driverLockSnapshot.exists() ||
+        driverLockSnapshot.data().assignmentId !== lock.assignmentId
+      ) {
+        throw new Error("Sefer ataması tutarsız. Kilitler doğrulanamadığı için kayıt durduruldu.");
+      }
+    }
+
     if (!vehicleSnapshot.exists()) {
       throw new Error("Sefer aracı bulunamadı. Kayıt güvenli biçimde tamamlanmadı.");
     }
@@ -156,7 +186,12 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
       status: "idle",
       odometerKm: nextOdometer,
     });
-    return true;
+    if (assignmentRef && assignmentSnapshot?.exists() && driverLockRef && driverLockSnapshot?.exists()) {
+      transaction.update(assignmentRef, { status: "completed" });
+      transaction.delete(vehicleLockRef);
+      transaction.delete(driverLockRef);
+    }
+    return { created: true, completedAssignmentId: assignmentSnapshot?.exists() ? assignmentRef?.id : undefined };
     });
   } catch (writeError) {
     // A retry after a lost acknowledgement may encounter the already-created
@@ -170,7 +205,7 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
         existing?.driverId === uid &&
         existing.companyCode === trip.companyCode &&
         existing.signature === trip.signature
-      ) return false;
+      ) return { created: false };
     } catch {
       // Keep the original transaction error (permission, network, or validation).
     }

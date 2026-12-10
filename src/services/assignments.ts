@@ -86,13 +86,17 @@ export async function createCompanyAssignment(assignment: TripAssignment) {
       transaction.get(driverLockRef),
       transaction.get(vehicleRef),
       transaction.get(driverRef),
-      transaction.get(query(assignmentsRef, where('driverId', '==', assignment.driverId), where('status', '==', 'assigned'))),
-      transaction.get(query(assignmentsRef, where('vehicleId', '==', assignment.vehicleId), where('status', '==', 'assigned'))),
+      transaction.get(query(assignmentsRef, where('driverId', '==', assignment.driverId))),
+      transaction.get(query(assignmentsRef, where('vehicleId', '==', assignment.vehicleId))),
     ]);
 
     if (assignmentSnap.exists()) throw new Error('Bu sefer ataması zaten mevcut.');
-    if (!activeDriverAssignments.empty) throw new Error('Bu sürücünün mevcut bir bekleyen seferi var. Önce onu tamamlayın.');
-    if (!activeVehicleAssignments.empty) throw new Error('Bu aracın mevcut bir bekleyen seferi var. Önce onu tamamlayın.');
+    if (activeDriverAssignments.docs.some((item) => item.data().status === 'assigned')) {
+      throw new Error('Bu sürücünün mevcut bir bekleyen seferi var. Önce onu tamamlayın.');
+    }
+    if (activeVehicleAssignments.docs.some((item) => item.data().status === 'assigned')) {
+      throw new Error('Bu aracın mevcut bir bekleyen seferi var. Önce onu tamamlayın.');
+    }
     if (vehicleLock.exists()) throw new Error('Bu araç için başka bir bekleyen sefer bulunuyor.');
     if (driverLock.exists()) throw new Error('Bu sürücünün başka bir bekleyen seferi bulunuyor.');
     if (!vehicleSnap.exists() || !driverSnap.exists()) throw new Error('Araç veya sürücü kaydı bulunamadı.');

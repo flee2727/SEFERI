@@ -132,8 +132,10 @@ export async function completeCompanyAssignment(companyCode: string, assignmentI
     if (!assignmentSnap.exists()) throw new Error('Sefer ataması bulunamadı.');
     const assignment = assignmentSnap.data();
     if (assignment.companyCode !== companyCode) throw new Error('Sefer ataması şirketle eşleşmiyor.');
-    if (assignment.status === 'completed') return;
-    if (assignment.status !== 'assigned') throw new Error('Sefer ataması tamamlanabilir durumda değil.');
+    const alreadyCompleted = assignment.status === 'completed';
+    if (!alreadyCompleted && assignment.status !== 'assigned') {
+      throw new Error('Sefer ataması tamamlanabilir durumda değil.');
+    }
 
     const vehicleLockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `vehicle_${assignment.vehicleId}`);
     const driverLockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${assignment.driverId}`);
@@ -148,7 +150,7 @@ export async function completeCompanyAssignment(companyCode: string, assignmentI
       throw new Error('Atama kilitleri başka bir seferle eşleşiyor. Durum değiştirilmedi.');
     }
 
-    transaction.update(assignmentRef, { status: 'completed' });
+    if (!alreadyCompleted) transaction.update(assignmentRef, { status: 'completed' });
     if (vehicleLock.exists() && vehicleLock.data().assignmentId === assignmentId) {
       transaction.delete(vehicleLockRef);
     }

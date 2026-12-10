@@ -109,6 +109,13 @@ test("a driver cannot create a company assignment", async () => {
   ));
 });
 
+test("a manager cannot delete a vehicle while its assignment lock is active", async () => {
+  await seed();
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await createReservation(db);
+  await assertFails(deleteDoc(doc(db, "vehicles/vehicle-1")));
+});
+
 test("a lock cannot be created without its matching assigned assignment", async () => {
   await seed();
   const db = env.authenticatedContext(manager.uid, manager.token).firestore();

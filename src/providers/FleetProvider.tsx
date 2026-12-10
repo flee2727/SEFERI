@@ -440,6 +440,21 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
           throw new Error('Bu araç ve sürücü güncel şirket atamasıyla eşleşmiyor.');
         }
         if (vehicle.status !== 'idle') throw new Error('Sefer için araç hazır durumda olmalıdır.');
+        if (!Number.isFinite(Date.parse(input.plannedAt))) {
+          throw new Error('Sefer planlama tarihi geçerli değil.');
+        }
+        const activeDriverAssignment = assignments.find(
+          (item) => item.status === 'assigned' && item.driverId === input.driverId,
+        );
+        if (activeDriverAssignment) {
+          throw new Error('Bu sürücünün zaten bekleyen bir sefer ataması var. Önce mevcut atamayı tamamlayın.');
+        }
+        const activeVehicleAssignment = assignments.find(
+          (item) => item.status === 'assigned' && item.vehicleId === input.vehicleId,
+        );
+        if (activeVehicleAssignment) {
+          throw new Error('Bu aracın zaten bekleyen bir sefer ataması var. Önce mevcut atamayı tamamlayın.');
+        }
       }
       const assignment: TripAssignment = {
         ...input,
@@ -462,7 +477,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       });
       return assignment;
     },
-    [drivers, fleetStorage.isDemo, publishNotification, user, vehicles],
+    [assignments, drivers, fleetStorage.isDemo, publishNotification, user, vehicles],
   );
 
   const completeAssignment = useCallback(async (assignmentId: string) => {

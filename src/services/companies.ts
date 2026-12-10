@@ -140,6 +140,7 @@ export function watchPendingDrivers(
   const q = query(
     collection(db, 'users'),
     where('requestedCompanyCode', '==', companyCode),
+    where('requestedRole', '==', 'driver'),
     where('role', '==', 'pending'),
     where('accountStatus', '==', 'pending'),
   );

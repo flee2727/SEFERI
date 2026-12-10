@@ -134,6 +134,52 @@ test("pending verified manager can create company, code directory and active pro
   await assertSucceeds(batch.commit());
 });
 
+test("a manager cannot reject a pending manager registration as if it were a driver", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/pending-manager"), {
+      role: "pending",
+      accountStatus: "pending",
+      requestedRole: "manager",
+      requestedCompanyCode: "ACME",
+      requestedCompanyName: "Other Fleet",
+      companyCode: "",
+      companyName: "",
+      name: "Pending Manager",
+      email: "pending-manager@example.test",
+    });
+  });
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await assertFails(updateDoc(doc(db, "users/pending-manager"), {
+    accountStatus: "rejected",
+    requestedCompanyCode: "",
+    updatedAt: serverTimestamp(),
+  }));
+});
+
+test("a manager can reject a pending driver application in their own company", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/pending-driver"), {
+      role: "pending",
+      accountStatus: "pending",
+      requestedRole: "driver",
+      requestedCompanyCode: "ACME",
+      requestedCompanyName: "",
+      companyCode: "",
+      companyName: "",
+      name: "Pending Driver",
+      email: "pending-driver@example.test",
+    });
+  });
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await assertSucceeds(updateDoc(doc(db, "users/pending-driver"), {
+    accountStatus: "rejected",
+    requestedCompanyCode: "",
+    updatedAt: serverTimestamp(),
+  }));
+});
+
 test("manager can atomically create an assignment and both reservation locks", async () => {
   await seed();
   const db = env.authenticatedContext(manager.uid, manager.token).firestore();

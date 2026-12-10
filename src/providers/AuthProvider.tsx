@@ -22,6 +22,7 @@ import {
 } from '../data/seed';
 import { sha256 } from '../lib/utils';
 import { registerCompanyWithManager } from '../services/companies';
+import { stopBackgroundLiveLocation } from '../services/liveLocations';
 import { readJson, removeKey, storageKeys, writeJson } from '../services/storage';
 import type { Company, Role, SessionUser, UserRecord } from '../types';
 
@@ -174,6 +175,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!firebaseUser) {
+        await stopBackgroundLiveLocation().catch((error) => {
+          console.warn('[auth] çıkış sonrası arka plan konumu durdurulamadı', error);
+        });
+        if (!mounted || requestId !== currentRequest) return;
         setUser(null);
         setProfileIssue(null);
         setEmailVerified(false);
@@ -182,33 +187,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        setEmailVerified(firebaseUser.emailVerified);
-        if (!firebaseUser.emailVerified) {
+        await firebaseUser.reload();
+        const verifiedUser = auth.currentUser ?? firebaseUser;
+        if (!mounted || requestId !== currentRequest) return;
+        setEmailVerified(verifiedUser.emailVerified);
+        if (!verifiedUser.emailVerified) {
           setUser(null);
           setProfileIssue('E-posta adresinizi doğrulamak için gönderdiğimiz bağlantıyı açın. Ardından yeniden giriş yapın.');
           setStatus('profileRequired');
           return;
         }
 
-        const profileSnapshot = await getDoc(doc(db, 'users', firebaseUser.uid));
+        await verifiedUser.getIdToken(true);
+        const profileSnapshot = await getDoc(doc(db, 'users', verifiedUser.uid));
         if (!mounted || requestId !== currentRequest) return;
         const profile = profileSnapshot.data();
 
+        let managerSetupError: string | null = null;
         if (profile?.accountStatus === 'pending' && profile?.requestedRole === 'manager' && profile?.requestedCompanyName) {
           try {
             await registerCompanyWithManager({
-              managerUid: firebaseUser.uid,
-              managerName: profile.name ?? firebaseUser.displayName ?? 'Şirket Yetkilisi',
+              managerUid: verifiedUser.uid,
+              managerName: profile.name ?? verifiedUser.displayName ?? 'Şirket Yetkilisi',
               companyName: profile.requestedCompanyName,
             });
-            const refreshedSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+            const refreshedSnap = await getDoc(doc(db, 'users', verifiedUser.uid));
             const refreshedData = refreshedSnap.data();
             if (refreshedData?.accountStatus === 'active') {
               setProfileIssue(null);
               setUser({
-                id: firebaseUser.uid,
+                id: verifiedUser.uid,
                 name: refreshedData.name,
-                email: firebaseUser.email ?? '',
+                email: verifiedUser.email ?? '',
                 role: 'manager',
                 companyCode: refreshedData.companyCode,
                 companyName: refreshedData.companyName,
@@ -218,6 +228,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               return;
             }
           } catch (companyInitErr) {
+            managerSetupError = companyInitErr instanceof Error
+              ? companyInitErr.message
+              : 'Şirket profili oluşturulamadı.';
             console.warn('[auth] yönetici şirketi kurulamadı', companyInitErr);
           }
         }
@@ -232,24 +245,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!profileSnapshot.exists() || !accountIsActive || !roleIsValid || !companyCode || !companyName || !name) {
           setUser(null);
           const isPendingApproval = profile?.accountStatus === 'pending';
-          setProfileIssue(isPendingApproval
-            ? 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.'
-            : 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.');
+          setProfileIssue(isPendingApproval && profile?.requestedRole === 'manager'
+            ? `Şirket kaydı tamamlanamadı: ${managerSetupError ?? 'Şirket profili henüz etkinleştirilemedi.'}`
+            : isPendingApproval
+              ? 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.'
+              : 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.');
           setStatus('profileRequired');
           return;
         }
 
         setProfileIssue(null);
         setUser({
-          id: firebaseUser.uid,
+          id: verifiedUser.uid,
           name,
-          email: firebaseUser.email ?? '',
+          email: verifiedUser.email ?? '',
           role,
           companyCode,
           companyName,
           createdAt: typeof profile.createdAt === 'string'
             ? profile.createdAt
-            : firebaseUser.metadata.creationTime ?? new Date().toISOString(),
+            : verifiedUser.metadata.creationTime ?? new Date().toISOString(),
         });
       } catch {
         if (!mounted || requestId !== currentRequest) return;
@@ -271,6 +286,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const email = normalizeEmail(emailInput);
     if (!email || !password) throw authError('E-posta ve şifre alanlarını doldurun.');
 
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] gerçek oturum öncesi arka plan konumu durdurulamadı', error);
+    });
     await removeKey('@seferi/demo-session:v1');
     try {
       await signInWithEmailAndPassword(auth, email, password);
@@ -295,6 +313,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginDemo = useCallback(
     async (role: Role) => {
+      await stopBackgroundLiveLocation().catch((error) => {
+        console.warn('[auth] demo oturumu öncesi arka plan konumu durdurulamadı', error);
+      });
       await signOut(auth);
       await ensureSeedData();
       const email = role === 'manager' ? DEMO_MANAGER_EMAIL : DEMO_DRIVER_EMAIL;
@@ -326,9 +347,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw authError('Girdiğiniz şirket kodu sistemde bulunamadı veya aktif değil. Şirket yetkilinizden kodu teyit edin.');
       }
     }
-    if (input.role === 'manager' && requestedCompanyName.length < 2) {
-      throw authError('Şirket adını girin.');
+    if (input.role === 'manager' && (requestedCompanyName.length < 2 || requestedCompanyName.length > 120)) {
+      throw authError('Şirket adı 2 ile 120 karakter arasında olmalıdır.');
     }
+
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] kayıt öncesi arka plan konumu durdurulamadı', error);
+    });
 
     try {
       const credential = await createUserWithEmailAndPassword(auth, email, password);
@@ -360,6 +385,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    await stopBackgroundLiveLocation().catch((error) => {
+      console.warn('[auth] çıkış sırasında arka plan konumu durdurulamadı', error);
+    });
     await removeKey('@seferi/demo-session:v1');
     await signOut(auth);
     await removeKey(storageKeys.session);

@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import {
@@ -38,22 +39,22 @@ const CHANNELS = [
   {
     id: DEFAULT_CHANNEL,
     name: "Operasyon bildirimleri",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   },
   {
     id: "fleet-violations",
     name: "İhlal ve güvenlik",
-    importance: Notifications.AndroidImportance.MAX,
+    importance: AndroidImportance.MAX,
   },
   {
     id: "fleet-coldchain",
     name: "Soğuk zincir uyarıları",
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
   },
   {
     id: "fleet-maintenance",
     name: "Bakım ve doküman",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   },
 ];
 
@@ -121,7 +122,7 @@ async function setupChannels() {
       Notifications.setNotificationChannelAsync(channel.id, {
         name: channel.name,
         importance: channel.importance,
-        vibrationPattern: channel.importance === Notifications.AndroidImportance.MAX ? [0, 250, 250, 250] : undefined,
+        vibrationPattern: channel.importance === AndroidImportance.MAX ? [0, 250, 250, 250] : undefined,
         lightColor: "#35E0E8",
       }),
     ),
@@ -131,13 +132,13 @@ async function setupChannels() {
 async function ensurePermission() {
   const current = await Notifications.getPermissionsAsync();
   const alreadyGranted =
-    current.granted || current.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+    current.granted || current.ios?.status === IosAuthorizationStatus.PROVISIONAL;
   if (alreadyGranted) return true;
 
   const next = await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowBadge: true, allowSound: true },
   });
-  return next.granted || next.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  return next.granted || next.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
 function getProjectId() {
@@ -354,25 +355,35 @@ function parseReadBy(raw: unknown): Record<string, boolean> | undefined {
   return result;
 }
 
-function mapNotificationDoc(item: QueryDocumentSnapshot<DocumentData>): AppNotification {
+function mapNotificationDoc(item: QueryDocumentSnapshot<DocumentData>): AppNotification | null {
   const data = item.data();
-  const rawDate = data.createdAt as { toDate?: () => Date } | string | undefined;
-  const createdAt =
-    rawDate && typeof rawDate === "object" && typeof rawDate.toDate === "function"
-      ? rawDate.toDate().toISOString()
-      : typeof rawDate === "string"
-        ? rawDate
-        : new Date().toISOString();
-  const readBy = parseReadBy(data.readBy);
+  let createdAt: string | null = null;
+  try {
+    const rawDate = data.createdAt as { toDate?: () => Date } | string | undefined;
+    const date = rawDate && typeof rawDate === "object" && typeof rawDate.toDate === "function"
+      ? rawDate.toDate()
+      : typeof rawDate === "string" ? new Date(rawDate) : null;
+    if (date && Number.isFinite(date.getTime())) createdAt = date.toISOString();
+  } catch {
+    return null;
+  }
+
+  // Ignore malformed remote documents instead of letting one bad timestamp
+  // crash the entire real-time notification snapshot.
+  if (
+    !createdAt ||
+    typeof data.title !== "string" || data.title.trim().length === 0 || data.title.length > 160 ||
+    typeof data.body !== "string" || data.body.length > 4000
+  ) return null;
 
   return {
-    id: typeof data.id === "string" ? data.id : item.id,
+    id: item.id,
     kind: isNotificationKind(data.kind) ? data.kind : "system",
-    title: typeof data.title === "string" ? data.title : "Bildirim",
-    body: typeof data.body === "string" ? data.body : "",
+    title: data.title,
+    body: data.body,
     createdAt,
     read: data.read === true,
-    readBy,
+    readBy: parseReadBy(data.readBy),
     outgoing: data.outgoing === true,
     severity: isSeverity(data.severity) ? data.severity : "info",
   };
@@ -390,7 +401,12 @@ export function watchCompanyNotifications(
 
   return onSnapshot(
     notificationsQuery,
-    (snapshot) => onNotifications(snapshot.docs.map(mapNotificationDoc)),
+    (snapshot) => {
+      const notifications = snapshot.docs
+        .map(mapNotificationDoc)
+        .filter((item): item is AppNotification => item !== null);
+      onNotifications(notifications);
+    },
     (error) => {
       console.warn("[push] bildirimler dinlenemedi", error);
       onError?.(error);

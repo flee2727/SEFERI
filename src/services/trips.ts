@@ -5,7 +5,7 @@ import {
   getDoc,
   onSnapshot,
   query,
-  setDoc,
+  runTransaction,
   serverTimestamp,
   where,
 } from "firebase/firestore";
@@ -96,34 +96,124 @@ export async function saveTrip(
   return tripRef.id;
 }
 
-/** Persist an active SEFERÎ trip under the caller's company and stable trip ID. */
-export async function createCompanyTrip(trip: TripRecord, uid: string) {
-  if (!uid || trip.driverId !== uid || !trip.companyCode) {
-    throw new Error("Sefer kullanıcı ve şirket bilgisiyle eşleşmiyor.");
+/**
+ * Atomically creates a trip and applies its odometer increment exactly once.
+ * A stable trip ID makes retries idempotent; transaction rollback prevents a
+ * partially saved trip with a separately incremented vehicle odometer.
+ */
+export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<{ created: boolean; completedAssignmentId?: string }> {
+  if (
+    !uid || trip.driverId !== uid || !trip.companyCode.trim() ||
+    !trip.id?.trim() || !trip.vehicleId?.trim() || !trip.signature?.trim() ||
+    !Number.isFinite(trip.distanceKm) ||
+    trip.distanceKm < 0 || trip.distanceKm > 100000
+  ) {
+    throw new Error("Sefer kullanıcı, şirket, araç veya ölçüm bilgileriyle eşleşmiyor.");
   }
 
   const tripRef = doc(db, "trips", trip.id);
+  const vehicleRef = doc(db, "vehicles", trip.vehicleId);
   const record = removeUndefined(trip) as Record<string, unknown>;
-  // Camera cache URIs are device-local and must not be treated as uploaded assets.
   delete record.preTripPhoto;
   delete record.postTripPhoto;
 
   try {
-    await setDoc(tripRef, {
-      ...record,
-      createdAt: serverTimestamp(),
+    // Do not pre-read tripRef: Firestore rules intentionally allow drivers to
+    // read only their existing company trips, not a not-yet-created document.
+    // The create-only trip rule rejects a duplicate set, rolling back the whole
+    // transaction (including the odometer update).
+    return await runTransaction(db, async (transaction) => {
+    const vehicleSnapshot = await transaction.get(vehicleRef);
+    const vehicleLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `vehicle_${trip.vehicleId}`);
+    const [vehicleLockSnapshot, driverLockSnapshot] = await Promise.all([
+      transaction.get(vehicleLockRef),
+      transaction.get(doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`)),
+    ]);
+    let completedAssignmentId: string | undefined;
+
+    if (!vehicleLockSnapshot.exists() && driverLockSnapshot.exists()) {
+      throw new Error("Sürücünün başka bir araçta bekleyen sefer ataması var. Kayıt durduruldu.");
+    }
+
+    if (vehicleLockSnapshot.exists()) {
+      const lock = vehicleLockSnapshot.data();
+      if (lock.companyCode !== trip.companyCode || lock.vehicleId !== trip.vehicleId || lock.driverId !== uid || typeof lock.assignmentId !== "string") {
+        throw new Error("Araçta başka bir sürücüye ait etkin sefer kilidi var. Kayıt durduruldu.");
+      }
+      const assignmentRef = doc(db, "companies", trip.companyCode, "assignments", lock.assignmentId);
+      const [assignmentSnapshot] = await Promise.all([
+        transaction.get(assignmentRef),
+      ]);
+      if (
+        !assignmentSnapshot.exists() ||
+        assignmentSnapshot.data().status !== "assigned" ||
+        assignmentSnapshot.data().driverId !== uid ||
+        assignmentSnapshot.data().vehicleId !== trip.vehicleId ||
+        !driverLockSnapshot.exists() ||
+        driverLockSnapshot.data().assignmentId !== lock.assignmentId
+      ) {
+        throw new Error("Sefer ataması tutarsız. Kilitler doğrulanamadığı için kayıt durduruldu.");
+      }
+      completedAssignmentId = lock.assignmentId;
+    }
+
+    if (!vehicleSnapshot.exists()) {
+      throw new Error("Sefer aracı bulunamadı. Kayıt güvenli biçimde tamamlanmadı.");
+    }
+    const vehicle = vehicleSnapshot.data();
+    if (vehicle.companyCode !== trip.companyCode) {
+      throw new Error("Sefer aracı seçili şirketle eşleşmiyor. Kayıt durduruldu.");
+    }
+    if (vehicle.driverId !== uid) {
+      throw new Error("Bu araç artık sürücüye atanmış değil. Araç atamasını yenileyip tekrar deneyin.");
+    }
+    if (vehicle.status === "maintenance") {
+      throw new Error("Araç bakımda görünüyor. Bakım durumu kaldırılmadan sefer kaydedilemez.");
+    }
+
+    const currentOdometer = vehicle.odometerKm;
+    if (
+      typeof currentOdometer !== "number" ||
+      !Number.isSafeInteger(currentOdometer) ||
+      currentOdometer < 0
+    ) {
+      throw new Error("Araç kilometre bilgisi geçersiz. Sefer kaydı tamamlanmadı.");
+    }
+    const nextOdometer = currentOdometer + Math.round(trip.distanceKm);
+    if (!Number.isSafeInteger(nextOdometer) || nextOdometer - currentOdometer > 100000) {
+      throw new Error("Sefer mesafesi araç kilometre sınırını aşıyor. Kayıt güvenlik nedeniyle durduruldu.");
+    }
+
+    transaction.set(tripRef, { ...record, createdAt: serverTimestamp() });
+    transaction.update(vehicleRef, {
+      status: "idle",
+      odometerKm: nextOdometer,
+    });
+    if (completedAssignmentId) {
+      transaction.update(
+        doc(db, "companies", trip.companyCode, "assignments", completedAssignmentId),
+        { status: "completed" },
+      );
+      transaction.delete(vehicleLockRef);
+      transaction.delete(doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`));
+    }
+    return { created: true, completedAssignmentId };
     });
   } catch (writeError) {
-    // A retry after a lost acknowledgement must not duplicate or overwrite a trip.
-    // Existing documents are readable only by their company members under the rules.
+    // A retry after a lost acknowledgement may encounter the already-created
+    // trip. Read it only after the failed create attempt, when the document
+    // exists and the driver's own-trip read rule can authorize the lookup.
     try {
-      const existing = await getDoc(tripRef);
-      const data = existing.data();
-      if (existing.exists() && data?.driverId === uid && data.companyCode === trip.companyCode && data.signature === trip.signature) {
-        return;
-      }
+      const existingTrip = await getDoc(tripRef);
+      const existing = existingTrip.data();
+      if (
+        existingTrip.exists() &&
+        existing?.driverId === uid &&
+        existing.companyCode === trip.companyCode &&
+        existing.signature === trip.signature
+      ) return { created: false };
     } catch {
-      // Preserve the original write error; this can also be an offline read.
+      // Keep the original transaction error (permission, network, or validation).
     }
     throw writeError;
   }
@@ -131,14 +221,44 @@ export async function createCompanyTrip(trip: TripRecord, uid: string) {
 
 function mapCompanyTrip(id: string, data: Record<string, unknown>): TripRecord | null {
   const timestamp = data.createdAt as { toDate?: () => Date } | string | undefined;
-  const createdAt = timestamp && typeof timestamp === "object" && typeof timestamp.toDate === "function"
-    ? timestamp.toDate().toISOString()
-    : typeof timestamp === "string" ? timestamp : null;
+  let createdAt: string | null = null;
+  try {
+    const date = timestamp && typeof timestamp === "object" && typeof timestamp.toDate === "function"
+      ? timestamp.toDate()
+      : typeof timestamp === "string" ? new Date(timestamp) : null;
+    if (date && Number.isFinite(date.getTime())) createdAt = date.toISOString();
+  } catch {
+    return null;
+  }
+
+  const requiredStrings = [
+    "driverId", "driverName", "companyCode", "vehicleId", "plate", "vehicleLabel",
+    "routeFrom", "routeTo", "startTime", "endTime", "signature",
+  ] as const;
+  const requiredNumbers = [
+    "durationSeconds", "distanceKm", "maxSpeedKmh", "averageSpeedKmh",
+    "fuelLiters", "fuelCost", "carbonKg", "drivingScore",
+  ] as const;
+  const validEvents = Array.isArray(data.events) && data.events.every((event) => {
+    if (!event || typeof event !== "object") return false;
+    const item = event as Record<string, unknown>;
+    return (
+      ["hard_brake", "hard_acceleration", "speeding", "break", "temperature", "collision"].includes(String(item.type)) &&
+      typeof item.timestamp === "number" && Number.isFinite(item.timestamp) &&
+      typeof item.label === "string" &&
+      (item.value === undefined || (typeof item.value === "number" && Number.isFinite(item.value)))
+    );
+  });
 
   if (
-    !createdAt || typeof data.driverId !== "string" || typeof data.companyCode !== "string" ||
-    typeof data.startTime !== "string" || typeof data.endTime !== "string" ||
-    typeof data.signature !== "string" || !Array.isArray(data.events)
+    !createdAt ||
+    !requiredStrings.every((field) => typeof data[field] === "string" && (data[field] as string).length > 0) ||
+    !requiredNumbers.every((field) => typeof data[field] === "number" && Number.isFinite(data[field]) && (data[field] as number) >= 0) ||
+    (data.drivingScore as number) > 100 ||
+    !["solo", "shared"].includes(String(data.tripType)) ||
+    !["delivered", "damaged", "missing", "partial"].includes(String(data.deliveryStatus)) ||
+    typeof data.trailerLocked !== "boolean" || typeof data.trailerSealed !== "boolean" ||
+    typeof data.coldChain !== "boolean" || !validEvents
   ) return null;
 
   return { ...data, id, createdAt } as TripRecord;

@@ -1,4 +1,5 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
+import { estimateDieselAndCarbon } from '../services/operations';
 
 export const DIESEL_PRICE_PER_LITER = 54.9;
 export const CO2_KG_PER_LITER = 2.68;
@@ -129,11 +130,16 @@ export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: numbe
 }
 
 export function estimateFuel(distance: number, consumptionPer100Km = 31.5) {
-  const liters = (distance * consumptionPer100Km) / 100;
+  const estimate = estimateDieselAndCarbon(
+    distance,
+    consumptionPer100Km,
+    DIESEL_PRICE_PER_LITER,
+    CO2_KG_PER_LITER,
+  );
   return {
-    liters,
-    cost: liters * DIESEL_PRICE_PER_LITER,
-    carbon: liters * CO2_KG_PER_LITER,
+    liters: estimate.liters,
+    cost: estimate.cost,
+    carbon: estimate.carbonKg,
   };
 }
 

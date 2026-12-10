@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
@@ -54,6 +55,9 @@ import {
   stopBackgroundLiveLocation,
   type LiveLocationInput,
 } from '../services/liveLocations';
+import { captureTripPhoto } from '../services/camera';
+import { calculateDrivingScore, type DrivingEvent } from '../services/risk';
+import { requestTripLocationPermission, watchTripLocation } from '../services/location';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
 import type { HealthState, MapMarker, TripEvent, TripRecord } from '../types';
 
@@ -77,23 +81,24 @@ const deliveryOptions: Array<{
 ];
 
 function scoreFromEvents(events: TripEvent[]) {
-  const penalty = events.reduce((total, event) => {
-    switch (event.type) {
-      case 'speeding':
-        return total + 4;
-      case 'hard_brake':
-        return total + 3;
-      case 'hard_acceleration':
-        return total + 1.5;
-      case 'temperature':
-        return total + 5;
-      case 'collision':
-        return total + 9;
-      default:
-        return total + 0.5;
-    }
-  }, 0);
-  return clamp(Math.round(100 - penalty), 0, 100);
+  const riskEvents: DrivingEvent[] = events.flatMap((event) => {
+    const type = event.type === 'temperature'
+      ? 'traffic_event'
+      : event.type === 'collision'
+        ? 'collision_suspected'
+        : event.type === 'break'
+          ? null
+          : event.type;
+    if (!type) return [];
+    const severity = type === 'collision_suspected' ? 1 : type === 'speeding' ? 1 : 1;
+    return [{
+      type,
+      timestamp: event.timestamp,
+      severity,
+      value: event.value,
+    }];
+  });
+  return calculateDrivingScore(riskEvents);
 }
 
 function tap() {
@@ -119,9 +124,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [coDriver, setCoDriver] = useState('');
   const [routeFrom, setRouteFrom] = useState(assignment?.routeFrom ?? 'İstanbul, Hadımköy');
   const [routeTo, setRouteTo] = useState(assignment?.routeTo ?? 'Ankara, Sincan');
-  const [trailerLocked, setTrailerLocked] = useState(true);
-  const [trailerSealed, setTrailerSealed] = useState(true);
-  const [sealNo, setSealNo] = useState(`ML-${String(Math.floor(100000 + Math.random() * 899999))}`);
+  const [trailerLocked, setTrailerLocked] = useState(false);
+  const [trailerSealed, setTrailerSealed] = useState(false);
+  const [sealNo, setSealNo] = useState('');
   const [coldChain, setColdChain] = useState(Boolean(myVehicle?.coldChain));
 
   const [prePhoto, setPrePhoto] = useState<string>();
@@ -156,8 +161,11 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   const cameraRef = useRef<CameraView | null>(null);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const locationSessionRef = useRef(0);
   const startTimeRef = useRef<number | null>(null);
   const tripDraftRef = useRef<TripRecord | null>(null);
+  const saveInFlightRef = useRef(false);
+  const pendingTripStorageKey = user?.id ? `@seferi/pending-trip:${user.id}:v1` : null;
   const activeTripIdRef = useRef<string | null>(null);
   const lastLiveWriteRef = useRef(0);
   const liveDocumentWrittenRef = useRef(false);
@@ -181,10 +189,94 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   useEffect(() => {
     return () => {
+      locationSessionRef.current += 1;
       locationSubscription.current?.remove();
+      locationSubscription.current = null;
       stopSensors();
+      // Do not leave the Android foreground GPS service running if navigation
+      // removes this screen unexpectedly (normal finish/cancel also stop it).
+      void stopBackgroundLiveLocation().catch((error) => {
+        console.warn('[gps] ekran kapanırken arka plan takibi durdurulamadı', error);
+      });
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingTripStorageKey || !user?.id) return;
+    let active = true;
+    AsyncStorage.getItem(pendingTripStorageKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          setError('Bekleyen sefer taslağı okunamadı. Yerel kayıt korundu; tekrar denemeden önce destek alın.');
+          return;
+        }
+        const pending = parsed as Partial<TripRecord>;
+        const validDate = (value: unknown) =>
+          typeof value === 'string' && Number.isFinite(Date.parse(value));
+        const validText = (value: unknown, maxLength = 500) =>
+          typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+        const validNumber = (value: unknown, max = Number.MAX_SAFE_INTEGER) =>
+          typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
+        const validDraft =
+          pending.driverId === user.id &&
+          pending.companyCode === (user.companyCode ?? '') &&
+          validText(pending.id, 160) &&
+          validText(pending.signature, 256) &&
+          validText(pending.vehicleId, 160) &&
+          validText(pending.plate, 40) &&
+          validText(pending.routeFrom, 160) &&
+          validText(pending.routeTo, 160) &&
+          validDate(pending.startTime) &&
+          validDate(pending.endTime) &&
+          validNumber(pending.durationSeconds) &&
+          validNumber(pending.distanceKm, 100000) &&
+          validNumber(pending.maxSpeedKmh, 500) &&
+          validNumber(pending.averageSpeedKmh, 500) &&
+          validNumber(pending.drivingScore, 100) &&
+          (pending.tripType === 'solo' || pending.tripType === 'shared') &&
+          ['delivered', 'partial', 'damaged', 'missing'].includes(String(pending.deliveryStatus)) &&
+          typeof pending.trailerLocked === 'boolean' &&
+          typeof pending.trailerSealed === 'boolean' &&
+          typeof pending.coldChain === 'boolean' &&
+          Array.isArray(pending.events) &&
+          pending.events.every((event) =>
+            Boolean(event) &&
+            typeof event.type === 'string' &&
+            typeof event.timestamp === 'number' &&
+            Number.isFinite(event.timestamp) &&
+            typeof event.label === 'string',
+          );
+        if (!validDraft) {
+          setError('Bekleyen sefer taslağının bazı bilgileri eksik veya geçersiz. Yerel kayıt silinmedi; güvenliğiniz için otomatik gönderim durduruldu.');
+          return;
+        }
+
+        const restoredTrip = pending as TripRecord;
+        tripDraftRef.current = restoredTrip;
+        activeTripIdRef.current = restoredTrip.id;
+        setRouteFrom(restoredTrip.routeFrom);
+        setRouteTo(restoredTrip.routeTo);
+        setTripType(restoredTrip.tripType);
+        setDeliveryStatus(restoredTrip.deliveryStatus);
+        setDeliveryNote(restoredTrip.deliveryNote ?? '');
+        setTrailerLocked(restoredTrip.trailerLocked);
+        setTrailerSealed(restoredTrip.trailerSealed);
+        setSealNo(restoredTrip.sealNo ?? '');
+        setColdChain(restoredTrip.coldChain);
+        setPrePhoto(restoredTrip.preTripPhoto);
+        setPostPhoto(restoredTrip.postTripPhoto);
+        setStage('delivery');
+        setError('Tamamlanmamış sefer taslağı geri yüklendi. Aynı kayıt güvenli biçimde yeniden gönderilebilir.');
+      })
+      .catch((restoreError) => {
+        console.warn('[trip] bekleyen sefer taslağı geri yüklenemedi', restoreError);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pendingTripStorageKey, user?.id, user?.companyCode]);
 
   useEffect(() => {
     if (stage !== 'driving') return;
@@ -345,27 +437,35 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       });
     }
 
-    void beginLocationTracking();
+    const locationSession = ++locationSessionRef.current;
+    void beginLocationTracking(locationSession);
   }
 
-  async function beginLocationTracking() {
+  async function beginLocationTracking(locationSession: number) {
+    const isCurrentSession = () => locationSessionRef.current === locationSession;
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const { status } = await requestTripLocationPermission();
+      if (!isCurrentSession()) return;
       if (status !== 'granted') {
         setGpsReady(false);
         setLiveSyncIssue('Konum izni verilmedi; sefer GPS verisi kaydedilmeyecek.');
         return;
       }
-      locationSubscription.current = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.High,
-          timeInterval: 1000,
-          distanceInterval: 3,
-        },
-        handleLocation,
-      );
+      const subscription = await watchTripLocation((location) => {
+        if (isCurrentSession()) handleLocation(location);
+      }, {
+        accuracy: Location.Accuracy.High,
+        timeInterval: 1000,
+        distanceInterval: 3,
+      });
+      if (!isCurrentSession()) {
+        subscription.remove();
+        return;
+      }
+      locationSubscription.current = subscription;
       if (!isDemo && user?.role === 'driver' && user.companyCode) {
         const backgroundPermission = await Location.getBackgroundPermissionsAsync();
+        if (!isCurrentSession()) return;
         let shouldRequestBackground = backgroundPermission.status === 'granted';
         if (!shouldRequestBackground && Platform.OS !== 'web') {
           shouldRequestBackground = await new Promise<boolean>((resolve) => {
@@ -378,12 +478,15 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               ],
             );
           });
+          if (!isCurrentSession()) return;
           if (shouldRequestBackground) {
             const permission = await Location.requestBackgroundPermissionsAsync();
+            if (!isCurrentSession()) return;
             shouldRequestBackground = permission.status === 'granted';
           }
         }
 
+        if (!isCurrentSession()) return;
         if (shouldRequestBackground && Platform.OS !== 'web') {
           try {
             await startBackgroundLiveLocation({
@@ -398,6 +501,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               plate: myVehicle?.plate ?? '—',
               vehicleLabel: myVehicle ? `${myVehicle.brand} ${myVehicle.model}` : 'Araç ataması yok',
             });
+            if (!isCurrentSession()) {
+              await stopBackgroundLiveLocation().catch(() => undefined);
+              return;
+            }
             backgroundLocationStartedRef.current = true;
             setLiveSyncIssue(null);
           } catch {
@@ -408,6 +515,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         }
       }
     } catch (locationError) {
+      if (!isCurrentSession()) return;
       console.warn('[trip] konum başlatılamadı', locationError);
       setGpsReady(false);
       setLiveSyncIssue('Konum servisi başlatılamadı. Cihaz konum ayarlarını kontrol edin.');
@@ -416,20 +524,22 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   function handleLocation(location: Location.LocationObject) {
     const coords = location.coords;
+    const rawSpeedKmh = typeof coords.speed === 'number' && Number.isFinite(coords.speed)
+      ? coords.speed * 3.6
+      : 0;
     if (
-      !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
-      coords.accuracy == null || coords.accuracy > 100
+      !Number.isFinite(coords.latitude) || coords.latitude < -90 || coords.latitude > 90 ||
+      !Number.isFinite(coords.longitude) || coords.longitude < -180 || coords.longitude > 180 ||
+      coords.accuracy == null || !Number.isFinite(coords.accuracy) ||
+      coords.accuracy < 0 || coords.accuracy > 100 ||
+      !Number.isFinite(rawSpeedKmh) || rawSpeedKmh < 0 || rawSpeedKmh > 250
     ) {
-      if (!isDemo) setLiveSyncIssue('GPS doğruluğu 100 m sınırını aşıyor; bu konum kaydedilmedi.');
+      if (!isDemo) setLiveSyncIssue('GPS verisi doğrulama sınırlarını aşıyor; bu konum kaydedilmedi.');
       return;
     }
     gpsFixRef.current = true;
     setGpsReady(true);
-    const nextSpeed = clamp(
-      typeof coords.speed === 'number' && Number.isFinite(coords.speed) ? coords.speed * 3.6 : 0,
-      0,
-      220,
-    );
+    const nextSpeed = clamp(rawSpeedKmh, 0, 250);
 
     setSpeed(nextSpeed);
     speedRef.current = nextSpeed;
@@ -549,8 +659,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     }
 
     try {
-      const photo = await cameraRef.current?.takePictureAsync({ quality: 0.55, skipProcessing: true });
-      if (!photo?.uri) throw new Error('Fotoğraf alınamadı');
+      const photo = await captureTripPhoto(cameraRef.current);
       tap();
       if (target === 'pre') {
         await startDriving(photo.uri);
@@ -569,15 +678,17 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     }
   }
 
-  function finishDriving() {
+  async function finishDriving() {
     if (!isDemo && !gpsFixRef.current) {
       Alert.alert('GPS konumu alınmadı', 'Doğrulanabilir bir GPS noktası olmadan seferi bitiremezsiniz. Konum iznini ve cihaz GPS’ini kontrol edin.');
       return;
     }
+    locationSessionRef.current += 1;
     locationSubscription.current?.remove();
     locationSubscription.current = null;
     stopSensors();
-    void markLiveLocationIdle();
+    setFinishing(true);
+    await markLiveLocationIdle();
     setFinishing(false);
     setStage('postPhoto');
   }
@@ -612,11 +723,12 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       {
         text: 'İptal et',
         style: 'destructive',
-        onPress: () => {
+        onPress: async () => {
+          locationSessionRef.current += 1;
           locationSubscription.current?.remove();
           locationSubscription.current = null;
           stopSensors();
-          void markLiveLocationIdle();
+          await markLiveLocationIdle();
           onCancel();
         },
       },
@@ -666,19 +778,28 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   }
 
   async function finalizeTrip() {
-    if (!startTimeRef.current) return;
+    if (!startTimeRef.current && !tripDraftRef.current) return;
     if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000) {
       Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim notu en fazla 1.000 karakter olabilir.');
       return;
     }
+    if (trailerSealed && !sealNo.trim()) {
+      Alert.alert('Mühür numarası gerekli', 'Mühür uygulandı olarak işaretlediğinizde gerçek mühür numarasını girin.');
+      return;
+    }
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setError(null);
     setStage('saving');
+    let draftPersisted = false;
 
     try {
       let trip = tripDraftRef.current;
       if (!trip) {
         const end = Date.now();
-        const durationSeconds = Math.max(1, Math.floor((end - startTimeRef.current) / 1000));
+        const tripStartTime = startTimeRef.current;
+        if (tripStartTime === null) throw new Error('Sefer başlangıç zamanı bulunamadı.');
+        const durationSeconds = Math.max(1, Math.floor((end - tripStartTime) / 1000));
         const finalEvents = eventsRef.current;
         const finalScore = scoreFromEvents(finalEvents);
         const finalFuel = estimateFuel(distanceRef.current, myVehicle?.fuelConsumption ?? 31.5);
@@ -694,7 +815,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           coDriver: tripType === 'shared' ? coDriver.trim() || undefined : undefined,
           routeFrom: routeFrom.trim() || 'Bilinmeyen çıkış',
           routeTo: routeTo.trim() || 'Bilinmeyen varış',
-          startTime: new Date(startTimeRef.current).toISOString(),
+          startTime: new Date(tripStartTime).toISOString(),
           endTime: new Date(end).toISOString(),
           durationSeconds,
           distanceKm: Number(distanceRef.current.toFixed(2)),
@@ -728,8 +849,16 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         tripDraftRef.current = trip;
       }
 
+      if (!pendingTripStorageKey) throw new Error('Sefer taslağı için kullanıcı oturumu bulunamadı.');
+      // Persist the signed draft before the remote transaction so a failed or
+      // interrupted save can be resumed after the screen/app is reopened.
+      await AsyncStorage.setItem(pendingTripStorageKey, JSON.stringify(trip));
+      draftPersisted = true;
       await addTrip(trip);
       setSavedTrip(trip);
+      void AsyncStorage.removeItem(pendingTripStorageKey).catch((storageError) => {
+        console.warn('[trip] tamamlanan taslak yerel depodan temizlenemedi', storageError);
+      });
       setStage('done');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
 
@@ -743,8 +872,12 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       }
     } catch (saveError) {
       console.error('[trip] kayıt hatası', saveError);
-      setError('Sefer kaydedilemedi. Lütfen tekrar deneyin.');
+      setError(draftPersisted
+        ? 'Sefer tamamlanamadı. Taslak bu cihazda korundu; bağlantıyı kontrol edip aynı kaydı yeniden deneyin.'
+        : 'Sefer taslağı hazırlanamadı. İşlem tamamlanmadı; tekrar denemeden önce depolama alanını kontrol edin.');
       setStage('delivery');
+    } finally {
+      saveInFlightRef.current = false;
     }
   }
 
@@ -1399,7 +1532,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
             <ToggleRow
               description={
                 myVehicle?.coldChain
-                  ? 'Konteyner sıcaklığı canlı izlenir ve 2–8°C dışında uyarı üretir.'
+                  ? isDemo
+                    ? 'Demo ortamında sıcaklık simüle edilir; gerçek sensör verisi değildir.'
+                    : 'Araçta sensör entegrasyonu bağlı değil; gerçek sıcaklık ölçümü yapılamaz.'
                   : 'Atanan araçta soğuk zincir donanımı bulunmuyor.'
               }
               disabled={!myVehicle?.coldChain}

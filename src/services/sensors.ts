@@ -22,6 +22,9 @@ let sensorsSupported = Platform.OS !== 'web';
 export function startSensors(onUpdate?: (state: SensorState) => void) {
   if (!sensorsSupported) return;
 
+  // Avoid duplicate native listeners when a screen remounts or restarts a trip.
+  stopSensors();
+
   try {
     Accelerometer.setUpdateInterval(250);
     Gyroscope.setUpdateInterval(250);

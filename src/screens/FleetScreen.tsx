@@ -336,7 +336,7 @@ export function FleetScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await rejectDriver(driver.id);
+            await rejectDriver(driver.id, user?.companyCode ?? '');
           } catch {
             Alert.alert('Hata', 'İşlem gerçekleştirilemedi.');
           }
@@ -363,47 +363,90 @@ export function FleetScreen() {
           title="Filo"
         />
 
+        <GlassCard padding={16} style={{ marginBottom: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+              <View style={styles.unassignedIcon}>
+                <Ionicons color={colors.turquoise} name="business-outline" size={18} />
+              </View>
+              <View>
+                <Text style={styles.pendingName}>Şirket bilgileri</Text>
+                <Text style={styles.pendingEmail}>Yönetici hesabı ve şirket kodu</Text>
+              </View>
+            </View>
+            <Pill label="AKTİF" tone="success" />
+          </View>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', marginBottom: 10 }}>
+            {user?.companyName ?? 'Şirket adı bulunamadı'}
+          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryLabel}>ŞİRKET KODU</Text>
+              <Text selectable style={{ color: colors.turquoise, fontSize: 15, fontWeight: '800', letterSpacing: 1.1 }}>
+                {user?.companyCode ?? '—'}
+              </Text>
+            </View>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <Text style={styles.summaryLabel}>YETKİLİ</Text>
+              <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>
+                {user?.name ?? '—'}
+              </Text>
+            </View>
+          </View>
+        </GlassCard>
+
         {vehiclesSyncError ? (
           <GlassCard padding={14} style={styles.syncErrorCard}>
             <Text style={styles.syncErrorText}>{vehiclesSyncError}</Text>
           </GlassCard>
         ) : null}
 
-        {pendingDrivers.length > 0 ? (
-          <>
-            <SectionHeading
-              subtitle={`${pendingDrivers.length} sürücü onay bekliyor`}
-              title="Bekleyen Katılım Başvuruları"
-            />
-            {pendingDrivers.map((driver) => (
-              <GlassCard key={driver.id} padding={14} style={styles.pendingCard}>
-                <View style={styles.pendingTop}>
-                  <Avatar name={driver.name} size={36} tone="warning" />
-                  <View style={styles.pendingText}>
-                    <Text style={styles.pendingName}>{driver.name}</Text>
-                    <Text style={styles.pendingEmail}>{driver.email}</Text>
-                  </View>
-                  <Pill label="ONAY BEKLİYOR" tone="warning" />
-                </View>
-                <View style={styles.pendingActions}>
-                  <PrimaryButton
-                    compact
-                    icon="checkmark"
-                    loading={approvingId === driver.id}
-                    onPress={() => void handleApproveDriver(driver)}
-                    title="ONAYLA"
-                  />
-                  <GhostButton
-                    icon="close"
-                    onPress={() => void handleRejectDriver(driver)}
-                    title="Reddet"
-                    tone="danger"
-                  />
-                </View>
-              </GlassCard>
-            ))}
-          </>
-        ) : null}
+        <SectionHeading
+          subtitle={pendingDrivers.length > 0
+            ? `${pendingDrivers.length} sürücü onay bekliyor`
+            : 'Başvurular burada görüntülenir'}
+          title="Sürücü Başvuruları"
+        />
+        {pendingDrivers.length > 0 ? pendingDrivers.map((driver) => (
+          <GlassCard key={driver.id} padding={14} style={styles.pendingCard}>
+            <View style={styles.pendingTop}>
+              <Avatar name={driver.name} size={36} tone="warning" />
+              <View style={styles.pendingText}>
+                <Text style={styles.pendingName}>{driver.name}</Text>
+                <Text style={styles.pendingEmail}>{driver.email}</Text>
+              </View>
+              <Pill label="ONAY BEKLİYOR" tone="warning" />
+            </View>
+            <View style={styles.pendingActions}>
+              <PrimaryButton
+                compact
+                icon="checkmark"
+                loading={approvingId === driver.id}
+                onPress={() => void handleApproveDriver(driver)}
+                title="ONAYLA"
+              />
+              <GhostButton
+                icon="close"
+                onPress={() => void handleRejectDriver(driver)}
+                title="Reddet"
+                tone="danger"
+              />
+            </View>
+          </GlassCard>
+        )) : (
+          <GlassCard padding={14} style={styles.pendingCard}>
+            <View style={styles.pendingTop}>
+              <View style={styles.unassignedIcon}>
+                <Ionicons color={colors.turquoise} name="people-outline" size={18} />
+              </View>
+              <View style={styles.pendingText}>
+                <Text style={styles.pendingName}>Bekleyen başvuru yok</Text>
+                <Text style={styles.pendingEmail}>Yeni sürücü katılım talepleri geldiğinde burada onaylayabilirsiniz.</Text>
+              </View>
+              <Pill label="GÜNCEL" tone="success" />
+            </View>
+          </GlassCard>
+        )}
 
         <View style={styles.summaryRow}>
           <GlassCard padding={14} style={styles.summaryTile}>

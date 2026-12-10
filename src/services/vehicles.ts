@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   setDoc,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 
@@ -17,12 +16,19 @@ const vehicleStatuses = new Set(['idle', 'active', 'maintenance']);
 
 function mapVehicle(id: string, data: Record<string, unknown>): Vehicle | null {
   if (
-    typeof data.plate !== 'string' || typeof data.brand !== 'string' ||
-    typeof data.model !== 'string' || typeof data.type !== 'string' ||
-    typeof data.coldChain !== 'boolean' || typeof data.odometerKm !== 'number' ||
-    typeof data.fuelConsumption !== 'number' || !vehicleStatuses.has(String(data.status)) ||
+    typeof data.plate !== 'string' || data.plate.trim().length === 0 || data.plate.length > 24 ||
+    typeof data.brand !== 'string' || data.brand.trim().length === 0 ||
+    typeof data.model !== 'string' || data.model.trim().length === 0 ||
+    typeof data.type !== 'string' || data.type.trim().length === 0 ||
+    typeof data.coldChain !== 'boolean' ||
+    typeof data.odometerKm !== 'number' || !Number.isFinite(data.odometerKm) || data.odometerKm < 0 ||
+    typeof data.fuelConsumption !== 'number' || !Number.isFinite(data.fuelConsumption) || data.fuelConsumption < 0 ||
+    !vehicleStatuses.has(String(data.status)) ||
     typeof data.maintenanceDue !== 'string' || typeof data.inspectionDue !== 'string' ||
-    typeof data.insuranceDue !== 'string' || typeof data.createdAt !== 'string'
+    typeof data.insuranceDue !== 'string' || typeof data.createdAt !== 'string' ||
+    !Number.isFinite(Date.parse(data.createdAt)) ||
+    (data.driverId !== undefined && typeof data.driverId !== 'string') ||
+    (data.driverName !== undefined && typeof data.driverName !== 'string')
   ) return null;
 
   return {
@@ -97,13 +103,62 @@ export async function createCompanyVehicle(vehicle: Vehicle, companyCode: string
 }
 
 export async function updateCompanyVehicleDriver(
+  companyCode: string,
   vehicleId: string,
   driverId?: string,
   driverName?: string,
 ) {
-  await updateDoc(doc(db, 'vehicles', vehicleId), {
-    driverId: driverId ?? deleteField(),
-    driverName: driverName ?? deleteField(),
+  if (!companyCode || !vehicleId) throw new Error('Şirket ve araç bilgisi gerekli.');
+  const vehicleRef = doc(db, 'vehicles', vehicleId);
+  const lockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `vehicle_${vehicleId}`);
+  const driverLockRef = driverId
+    ? doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${driverId}`)
+    : null;
+  const driverRef = driverId ? doc(db, 'users', driverId) : null;
+
+  await runTransaction(db, async (transaction) => {
+    const vehicleSnapshot = await transaction.get(vehicleRef);
+    const lockSnapshot = await transaction.get(lockRef);
+    const currentDriverId = vehicleSnapshot.exists() && typeof vehicleSnapshot.data().driverId === 'string'
+      ? vehicleSnapshot.data().driverId
+      : undefined;
+    const currentDriverLockRef = currentDriverId
+      ? doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${currentDriverId}`)
+      : null;
+    const [driverLockSnapshot, currentDriverLockSnapshot, driverSnapshot] = await Promise.all([
+      driverLockRef ? transaction.get(driverLockRef) : Promise.resolve(null),
+      currentDriverLockRef ? transaction.get(currentDriverLockRef) : Promise.resolve(null),
+      driverRef ? transaction.get(driverRef) : Promise.resolve(null),
+    ]);
+
+    if (!vehicleSnapshot.exists() || vehicleSnapshot.data().companyCode !== companyCode) {
+      throw new Error('Araç bu şirkete ait değil veya artık mevcut değil.');
+    }
+    if (lockSnapshot.exists()) {
+      throw new Error('Bu aracın bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (driverLockSnapshot?.exists()) {
+      throw new Error('Bu sürücünün başka bir bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (currentDriverId && currentDriverId !== driverId && currentDriverLockSnapshot?.exists()) {
+      throw new Error('Mevcut sürücünün bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (driverId) {
+      if (
+        !driverSnapshot?.exists() ||
+        driverSnapshot.data().companyCode !== companyCode ||
+        driverSnapshot.data().role !== 'driver' ||
+        driverSnapshot.data().accountStatus !== 'active' ||
+        driverSnapshot.data().name !== driverName
+      ) {
+        throw new Error('Seçilen sürücü bu şirket için etkin değil. Listeyi yenileyin.');
+      }
+    }
+
+    transaction.update(vehicleRef, {
+      driverId: driverId ?? deleteField(),
+      driverName: driverName ?? deleteField(),
+    });
   });
 }
 

@@ -18,7 +18,6 @@ import {
 import { watchCompanyLiveLocations } from '../services/liveLocations';
 import { createCompanyTrip, watchCompanyTrips } from '../services/trips';
 import {
-  completeCompanyVehicleTrip,
   createCompanyVehicle,
   updateCompanyVehicleDriver,
   watchCompanyDrivers,
@@ -352,17 +351,34 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (!user || user.role !== 'manager' || !user.companyCode) {
           throw new Error('Sürücü atamak için şirket yöneticisi oturumu gerekli.');
         }
+        const companyCode = user.companyCode;
         const targetDriver = drivers.find((driver) => driver.id === driverId);
         if (driverId && (!targetDriver || targetDriver.name !== driverName)) {
           throw new Error('Sürücü bu şirket için etkin değil. Listeyi yenileyip yeniden deneyin.');
         }
+        const targetVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId);
+        if (!targetVehicle) {
+          throw new Error('Araç bu şirketin güncel filo listesinde bulunamadı.');
+        }
+        if (targetVehicle.status === 'maintenance' && driverId !== targetVehicle.driverId) {
+          throw new Error('Bakım durumundaki araca sürücü atanamaz.');
+        }
+        const vehicleHasActiveAssignment = assignments.some(
+          (assignment) => assignment.status === 'assigned' && assignment.vehicleId === vehicleId,
+        );
+        if (vehicleHasActiveAssignment && driverId !== targetVehicle.driverId) {
+          throw new Error('Bu aracın bekleyen seferi var. Önce sefer atamasını tamamlayın.');
+        }
         if (driverId && vehicles.some((vehicle) => vehicle.id !== vehicleId && vehicle.driverId === driverId)) {
           throw new Error('Bu sürücünün başka bir araca ataması var. Önce mevcut atamayı kaldırın.');
         }
-        if (!vehicles.some((vehicle) => vehicle.id === vehicleId)) {
-          throw new Error('Araç bu şirketin güncel filo listesinde bulunamadı.');
+        const driverHasActiveAssignment = driverId && assignments.some(
+          (assignment) => assignment.status === 'assigned' && assignment.driverId === driverId,
+        );
+        if (driverHasActiveAssignment && driverId !== targetVehicle.driverId) {
+          throw new Error('Bu sürücünün bekleyen bir seferi var. Önce sefer atamasını tamamlayın.');
         }
-        await updateCompanyVehicleDriver(vehicleId, driverId, driverName);
+        await updateCompanyVehicleDriver(companyCode, vehicleId, driverId, driverName);
       }
       setVehicles((current) =>
         current.map((vehicle) =>
@@ -376,7 +392,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         ),
       );
     },
-    [drivers, fleetStorage.isDemo, user, vehicles],
+    [assignments, drivers, fleetStorage.isDemo, user, vehicles],
   );
 
   const publishNotification = useCallback(
@@ -441,6 +457,21 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
           throw new Error('Bu araç ve sürücü güncel şirket atamasıyla eşleşmiyor.');
         }
         if (vehicle.status !== 'idle') throw new Error('Sefer için araç hazır durumda olmalıdır.');
+        if (!Number.isFinite(Date.parse(input.plannedAt))) {
+          throw new Error('Sefer planlama tarihi geçerli değil.');
+        }
+        const activeDriverAssignment = assignments.find(
+          (item) => item.status === 'assigned' && item.driverId === input.driverId,
+        );
+        if (activeDriverAssignment) {
+          throw new Error('Bu sürücünün zaten bekleyen bir sefer ataması var. Önce mevcut atamayı tamamlayın.');
+        }
+        const activeVehicleAssignment = assignments.find(
+          (item) => item.status === 'assigned' && item.vehicleId === input.vehicleId,
+        );
+        if (activeVehicleAssignment) {
+          throw new Error('Bu aracın zaten bekleyen bir sefer ataması var. Önce mevcut atamayı tamamlayın.');
+        }
       }
       const assignment: TripAssignment = {
         ...input,
@@ -463,7 +494,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
       });
       return assignment;
     },
-    [drivers, fleetStorage.isDemo, publishNotification, user, vehicles],
+    [assignments, drivers, fleetStorage.isDemo, publishNotification, user, vehicles],
   );
 
   const completeAssignment = useCallback(async (assignmentId: string) => {
@@ -489,47 +520,50 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
 
   const addTrip = useCallback(
     async (trip: TripRecord) => {
+      if (fleetStorage.isDemo && trips.some((saved) => saved.id === trip.id)) {
+        return;
+      }
+      let tripWasCreated = true;
+      let completedAssignmentId: string | undefined;
       if (!fleetStorage.isDemo) {
         if (!user || user.role !== 'driver') {
           throw new Error('Sefer kaydı yalnızca yetkili sürücü oturumuyla oluşturulabilir.');
         }
-        await createCompanyTrip(trip, user.id);
-        try {
-          await completeCompanyVehicleTrip(trip.vehicleId, trip.distanceKm);
-        } catch (error) {
-          console.warn('[vehicles] sefer sonrası araç kilometresi/durumu güncellenemedi', error);
-          setVehiclesSyncError('Sefer kaydedildi ancak araç kilometresi güncellenemedi.');
-        }
+        // Trip and vehicle odometer are committed atomically. Retrying the same
+        // trip ID/signature is a no-op and cannot increment the odometer twice.
+        // The boolean also prevents duplicate success notifications on retries.
+        const result = await createCompanyTrip(trip, user.id);
+        tripWasCreated = result.created;
+        completedAssignmentId = result.completedAssignmentId;
       }
 
       const matchingAssignments = assignments.filter(
         (assignment) =>
           assignment.driverId === trip.driverId &&
           assignment.vehicleId === trip.vehicleId &&
-          assignment.status === 'assigned',
+          assignment.status === 'assigned' &&
+          (fleetStorage.isDemo || assignment.id === completedAssignmentId),
       );
+      const assignmentsCompleted = fleetStorage.isDemo || Boolean(completedAssignmentId);
 
-      if (!fleetStorage.isDemo && user?.companyCode && matchingAssignments.length > 0) {
-        await Promise.all(
-          matchingAssignments.map((assignment) =>
-            completeCompanyAssignment(user.companyCode, assignment.id),
-          ),
-        );
-      }
-
-      setTrips((current) => [trip, ...current]);
+      // A retried save must not duplicate the same trip in local history.
+      setTrips((current) => [trip, ...current.filter((item) => item.id !== trip.id)]);
+      // Real fleet odometer values come from the Firestore vehicle snapshot. Applying
+      // the same increment locally as well can double-count when the snapshot arrives.
       setVehicles((current) =>
         current.map((vehicle) =>
           vehicle.id === trip.vehicleId
             ? {
                 ...vehicle,
                 status: 'idle',
-                odometerKm: vehicle.odometerKm + Math.round(trip.distanceKm),
+                odometerKm: fleetStorage.isDemo
+                  ? vehicle.odometerKm + Math.round(trip.distanceKm)
+                  : vehicle.odometerKm,
               }
             : vehicle,
         ),
       );
-      if (matchingAssignments.length > 0) {
+      if (matchingAssignments.length > 0 && assignmentsCompleted) {
         const completedIds = new Set(matchingAssignments.map((item) => item.id));
         setAssignments((current) =>
           current.map((assignment) =>
@@ -553,19 +587,21 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         ),
       );
 
-      const notification: AppNotification = {
-        id: createId('ntf'),
-        kind: 'system',
-        title: 'Sefer kaydedildi',
-        body: `${trip.plate} • ${trip.routeFrom} → ${trip.routeTo}. SHA-256 içerik özeti: ${trip.signature}`,
-        createdAt: new Date().toISOString(),
-        read: false,
-        outgoing: true,
-        severity: 'success',
-      };
-      publishNotification(notification, false);
+      if (tripWasCreated) {
+        const notification: AppNotification = {
+          id: createId('ntf'),
+          kind: 'system',
+          title: 'Sefer kaydedildi',
+          body: `${trip.plate} • ${trip.routeFrom} → ${trip.routeTo}. SHA-256 içerik özeti: ${trip.signature}`,
+          createdAt: new Date().toISOString(),
+          read: false,
+          outgoing: true,
+          severity: 'success',
+        };
+        publishNotification(notification, false);
+      }
     },
-    [assignments, fleetStorage.isDemo, publishNotification, user],
+    [assignments, fleetStorage.isDemo, publishNotification, trips, user],
   );
 
   const sendNotification = useCallback(

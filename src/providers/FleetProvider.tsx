@@ -377,7 +377,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (driverHasActiveAssignment && driverId !== targetVehicle.driverId) {
           throw new Error('Bu sürücünün bekleyen bir seferi var. Önce sefer atamasını tamamlayın.');
         }
-        await updateCompanyVehicleDriver(vehicleId, driverId, driverName);
+        await updateCompanyVehicleDriver(user.companyCode, vehicleId, driverId, driverName);
       }
       setVehicles((current) =>
         current.map((vehicle) =>

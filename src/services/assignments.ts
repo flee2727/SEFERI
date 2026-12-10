@@ -3,6 +3,7 @@ import {
   doc,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -68,15 +69,77 @@ export function watchCompanyAssignments(
 }
 
 export async function createCompanyAssignment(assignment: TripAssignment) {
-  await setDoc(
-    doc(db, 'companies', assignment.companyCode, 'assignments', assignment.id),
-    assignment,
-  );
+  const assignmentRef = doc(db, 'companies', assignment.companyCode, 'assignments', assignment.id);
+  const vehicleRef = doc(db, 'vehicles', assignment.vehicleId);
+  const driverRef = doc(db, 'users', assignment.driverId);
+  const vehicleLockRef = doc(db, 'companies', assignment.companyCode, 'assignmentLocks', `vehicle_${assignment.vehicleId}`);
+  const driverLockRef = doc(db, 'companies', assignment.companyCode, 'assignmentLocks', `driver_${assignment.driverId}`);
+
+  await runTransaction(db, async (transaction) => {
+    const [assignmentSnap, vehicleLock, driverLock, vehicleSnap, driverSnap] = await Promise.all([
+      transaction.get(assignmentRef),
+      transaction.get(vehicleLockRef),
+      transaction.get(driverLockRef),
+      transaction.get(vehicleRef),
+      transaction.get(driverRef),
+    ]);
+
+    if (assignmentSnap.exists()) throw new Error('Bu sefer ataması zaten mevcut.');
+    if (vehicleLock.exists()) throw new Error('Bu araç için başka bir bekleyen sefer bulunuyor.');
+    if (driverLock.exists()) throw new Error('Bu sürücünün başka bir bekleyen seferi bulunuyor.');
+    if (!vehicleSnap.exists() || !driverSnap.exists()) throw new Error('Araç veya sürücü kaydı bulunamadı.');
+
+    const vehicle = vehicleSnap.data();
+    const driver = driverSnap.data();
+    if (
+      vehicle.companyCode !== assignment.companyCode ||
+      vehicle.driverId !== assignment.driverId ||
+      vehicle.status !== 'idle' ||
+      vehicle.plate !== assignment.plate ||
+      driver.companyCode !== assignment.companyCode ||
+      driver.role !== 'driver' ||
+      driver.accountStatus !== 'active' ||
+      driver.name !== assignment.driverName
+    ) {
+      throw new Error('Araç veya sürücü artık bu atama için uygun değil. Listeyi yenileyin.');
+    }
+
+    transaction.set(assignmentRef, assignment);
+    const lock = {
+      assignmentId: assignment.id,
+      companyCode: assignment.companyCode,
+      driverId: assignment.driverId,
+      vehicleId: assignment.vehicleId,
+    };
+    transaction.set(vehicleLockRef, lock);
+    transaction.set(driverLockRef, lock);
+  });
 }
 
 export async function completeCompanyAssignment(companyCode: string, assignmentId: string) {
-  await updateDoc(
-    doc(db, 'companies', companyCode, 'assignments', assignmentId),
-    { status: 'completed' },
-  );
+  const assignmentRef = doc(db, 'companies', companyCode, 'assignments', assignmentId);
+
+  await runTransaction(db, async (transaction) => {
+    const assignmentSnap = await transaction.get(assignmentRef);
+    if (!assignmentSnap.exists()) throw new Error('Sefer ataması bulunamadı.');
+    const assignment = assignmentSnap.data();
+    if (assignment.companyCode !== companyCode) throw new Error('Sefer ataması şirketle eşleşmiyor.');
+    if (assignment.status === 'completed') return;
+    if (assignment.status !== 'assigned') throw new Error('Sefer ataması tamamlanabilir durumda değil.');
+
+    const vehicleLockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `vehicle_${assignment.vehicleId}`);
+    const driverLockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${assignment.driverId}`);
+    const [vehicleLock, driverLock] = await Promise.all([
+      transaction.get(vehicleLockRef),
+      transaction.get(driverLockRef),
+    ]);
+
+    transaction.update(assignmentRef, { status: 'completed' });
+    if (vehicleLock.exists() && vehicleLock.data().assignmentId === assignmentId) {
+      transaction.delete(vehicleLockRef);
+    }
+    if (driverLock.exists() && driverLock.data().assignmentId === assignmentId) {
+      transaction.delete(driverLockRef);
+    }
+  });
 }

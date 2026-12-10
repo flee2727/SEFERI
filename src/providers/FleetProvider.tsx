@@ -351,6 +351,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (!user || user.role !== 'manager' || !user.companyCode) {
           throw new Error('Sürücü atamak için şirket yöneticisi oturumu gerekli.');
         }
+        const companyCode = user.companyCode;
         const targetDriver = drivers.find((driver) => driver.id === driverId);
         if (driverId && (!targetDriver || targetDriver.name !== driverName)) {
           throw new Error('Sürücü bu şirket için etkin değil. Listeyi yenileyip yeniden deneyin.');
@@ -377,7 +378,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (driverHasActiveAssignment && driverId !== targetVehicle.driverId) {
           throw new Error('Bu sürücünün bekleyen bir seferi var. Önce sefer atamasını tamamlayın.');
         }
-        await updateCompanyVehicleDriver(user.companyCode, vehicleId, driverId, driverName);
+        await updateCompanyVehicleDriver(companyCode, vehicleId, driverId, driverName);
       }
       setVehicles((current) =>
         current.map((vehicle) =>

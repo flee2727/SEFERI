@@ -104,13 +104,43 @@ export async function createCompanyVehicle(vehicle: Vehicle, companyCode: string
 }
 
 export async function updateCompanyVehicleDriver(
+  companyCode: string,
   vehicleId: string,
   driverId?: string,
   driverName?: string,
 ) {
-  await updateDoc(doc(db, 'vehicles', vehicleId), {
-    driverId: driverId ?? deleteField(),
-    driverName: driverName ?? deleteField(),
+  if (!companyCode || !vehicleId) throw new Error('Şirket ve araç bilgisi gerekli.');
+  const vehicleRef = doc(db, 'vehicles', vehicleId);
+  const lockRef = doc(db, 'companies', companyCode, 'assignmentLocks', `vehicle_${vehicleId}`);
+  const driverRef = driverId ? doc(db, 'users', driverId) : null;
+
+  await runTransaction(db, async (transaction) => {
+    const vehicleSnapshot = await transaction.get(vehicleRef);
+    const lockSnapshot = await transaction.get(lockRef);
+    const driverSnapshot = driverRef ? await transaction.get(driverRef) : null;
+
+    if (!vehicleSnapshot.exists() || vehicleSnapshot.data().companyCode !== companyCode) {
+      throw new Error('Araç bu şirkete ait değil veya artık mevcut değil.');
+    }
+    if (lockSnapshot.exists()) {
+      throw new Error('Bu aracın bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (driverId) {
+      if (
+        !driverSnapshot?.exists() ||
+        driverSnapshot.data().companyCode !== companyCode ||
+        driverSnapshot.data().role !== 'driver' ||
+        driverSnapshot.data().accountStatus !== 'active' ||
+        driverSnapshot.data().name !== driverName
+      ) {
+        throw new Error('Seçilen sürücü bu şirket için etkin değil. Listeyi yenileyin.');
+      }
+    }
+
+    transaction.update(vehicleRef, {
+      driverId: driverId ?? deleteField(),
+      driverName: driverName ?? deleteField(),
+    });
   });
 }
 

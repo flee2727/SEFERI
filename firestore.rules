@@ -223,6 +223,27 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /assignmentLocks/{lockId} {
+        allow read: if isManagerFor(companyCode)
+          || (isActiveDriver()
+            && profile(request.auth.uid).companyCode == companyCode
+            && resource.data.driverId == request.auth.uid);
+        allow create: if isManagerFor(companyCode)
+          && request.resource.data.keys().hasOnly(['assignmentId', 'companyCode', 'driverId', 'vehicleId'])
+          && request.resource.data.assignmentId is string
+          && request.resource.data.companyCode == companyCode
+          && request.resource.data.driverId is string
+          && request.resource.data.vehicleId is string
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(request.resource.data.assignmentId)).data.status == 'assigned'
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(request.resource.data.assignmentId)).data.driverId == request.resource.data.driverId
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignments/$(request.resource.data.assignmentId)).data.vehicleId == request.resource.data.vehicleId;
+        allow update: if false;
+        allow delete: if isManagerFor(companyCode)
+          || (isActiveDriver()
+            && profile(request.auth.uid).companyCode == companyCode
+            && resource.data.driverId == request.auth.uid);
+      }
+
       match /assignments/{assignmentId} {
         allow read: if isManagerFor(companyCode)
           || (isActiveDriver()
@@ -251,6 +272,10 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.status == 'idle'
           && request.resource.data.plate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
           && request.resource.data.status == 'assigned'
+          && existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(request.resource.data.vehicleId))
+          && existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(request.resource.data.driverId))
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(request.resource.data.vehicleId)).data.assignmentId == assignmentId
+          && getAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(request.resource.data.driverId)).data.assignmentId == assignmentId
           && request.resource.data.driverName is string
           && request.resource.data.driverName.size() <= 100
           && request.resource.data.vehicleLabel is string
@@ -272,7 +297,9 @@ service cloud.firestore {
           && resource.data.companyCode == companyCode
           && resource.data.status == 'assigned'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-          && request.resource.data.status == 'completed';
+          && request.resource.data.status == 'completed'
+          && !existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/vehicle_$(resource.data.vehicleId))
+          && !existsAfter(/databases/$(database)/documents/companies/$(companyCode)/assignmentLocks/driver_$(resource.data.driverId));
         allow delete: if false;
       }
     }
@@ -292,6 +319,7 @@ service cloud.firestore {
               && get(userPath(request.resource.data.driverId)).data.companyCode == request.resource.data.companyCode)));
       allow update: if isSystemAdmin()
         || (isManagerFor(resource.data.companyCode)
+          && !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/vehicle_$(vehicleId))
           && request.resource.data.companyCode == resource.data.companyCode
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == null

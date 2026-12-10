@@ -355,11 +355,27 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         if (driverId && (!targetDriver || targetDriver.name !== driverName)) {
           throw new Error('Sürücü bu şirket için etkin değil. Listeyi yenileyip yeniden deneyin.');
         }
+        const targetVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId);
+        if (!targetVehicle) {
+          throw new Error('Araç bu şirketin güncel filo listesinde bulunamadı.');
+        }
+        if (targetVehicle.status === 'maintenance' && driverId !== targetVehicle.driverId) {
+          throw new Error('Bakım durumundaki araca sürücü atanamaz.');
+        }
+        const vehicleHasActiveAssignment = assignments.some(
+          (assignment) => assignment.status === 'assigned' && assignment.vehicleId === vehicleId,
+        );
+        if (vehicleHasActiveAssignment && driverId !== targetVehicle.driverId) {
+          throw new Error('Bu aracın bekleyen seferi var. Önce sefer atamasını tamamlayın.');
+        }
         if (driverId && vehicles.some((vehicle) => vehicle.id !== vehicleId && vehicle.driverId === driverId)) {
           throw new Error('Bu sürücünün başka bir araca ataması var. Önce mevcut atamayı kaldırın.');
         }
-        if (!vehicles.some((vehicle) => vehicle.id === vehicleId)) {
-          throw new Error('Araç bu şirketin güncel filo listesinde bulunamadı.');
+        const driverHasActiveAssignment = driverId && assignments.some(
+          (assignment) => assignment.status === 'assigned' && assignment.driverId === driverId,
+        );
+        if (driverHasActiveAssignment && driverId !== targetVehicle.driverId) {
+          throw new Error('Bu sürücünün bekleyen bir seferi var. Önce sefer atamasını tamamlayın.');
         }
         await updateCompanyVehicleDriver(vehicleId, driverId, driverName);
       }
@@ -375,7 +391,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         ),
       );
     },
-    [drivers, fleetStorage.isDemo, user, vehicles],
+    [assignments, drivers, fleetStorage.isDemo, user, vehicles],
   );
 
   const publishNotification = useCallback(

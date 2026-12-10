@@ -119,8 +119,17 @@ export async function updateCompanyVehicleDriver(
   await runTransaction(db, async (transaction) => {
     const vehicleSnapshot = await transaction.get(vehicleRef);
     const lockSnapshot = await transaction.get(lockRef);
-    const driverLockSnapshot = driverLockRef ? await transaction.get(driverLockRef) : null;
-    const driverSnapshot = driverRef ? await transaction.get(driverRef) : null;
+    const currentDriverId = vehicleSnapshot.exists() && typeof vehicleSnapshot.data().driverId === 'string'
+      ? vehicleSnapshot.data().driverId
+      : undefined;
+    const currentDriverLockRef = currentDriverId
+      ? doc(db, 'companies', companyCode, 'assignmentLocks', `driver_${currentDriverId}`)
+      : null;
+    const [driverLockSnapshot, currentDriverLockSnapshot, driverSnapshot] = await Promise.all([
+      driverLockRef ? transaction.get(driverLockRef) : Promise.resolve(null),
+      currentDriverLockRef ? transaction.get(currentDriverLockRef) : Promise.resolve(null),
+      driverRef ? transaction.get(driverRef) : Promise.resolve(null),
+    ]);
 
     if (!vehicleSnapshot.exists() || vehicleSnapshot.data().companyCode !== companyCode) {
       throw new Error('Araç bu şirkete ait değil veya artık mevcut değil.');
@@ -130,6 +139,9 @@ export async function updateCompanyVehicleDriver(
     }
     if (driverLockSnapshot?.exists()) {
       throw new Error('Bu sürücünün başka bir bekleyen sefer ataması var. Önce seferi tamamlayın.');
+    }
+    if (currentDriverId && currentDriverId !== driverId && currentDriverLockSnapshot?.exists()) {
+      throw new Error('Mevcut sürücünün bekleyen sefer ataması var. Önce seferi tamamlayın.');
     }
     if (driverId) {
       if (

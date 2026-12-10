@@ -156,6 +156,55 @@ test("a manager cannot delete a vehicle while its assignment lock is active", as
   await assertFails(deleteDoc(doc(db, "vehicles/vehicle-1")));
 });
 
+test("a manager cannot release reservation locks before completing the assignment", async () => {
+  await seed();
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await createReservation(db);
+  await assertFails(deleteDoc(
+    doc(db, "companies/ACME/assignmentLocks/vehicle_vehicle-1"),
+  ));
+});
+
+test("a manager cannot reassign a vehicle while its reservation lock is active", async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "users/driver-2"), {
+      role: "driver", accountStatus: "active", companyCode: "ACME",
+      name: "Second Driver", email: "driver2@example.test",
+    });
+  });
+  const db = env.authenticatedContext(manager.uid, manager.token).firestore();
+  await createReservation(db);
+  await assertFails(updateDoc(doc(db, "vehicles/vehicle-1"), {
+    driverId: "driver-2",
+    driverName: "Second Driver",
+  }));
+});
+
+test("the assigned driver can complete the assignment and release its own locks atomically", async () => {
+  await seed();
+  const db = env.authenticatedContext(driver.uid, driver.token).firestore();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const managerDb = context.firestore();
+    await setDoc(doc(managerDb, "companies/ACME/assignments/assignment-1"), assignmentData());
+    const lock = {
+      assignmentId: "assignment-1",
+      companyCode: "ACME",
+      driverId: "driver-1",
+      vehicleId: "vehicle-1",
+    };
+    await setDoc(doc(managerDb, "companies/ACME/assignmentLocks/vehicle_vehicle-1"), lock);
+    await setDoc(doc(managerDb, "companies/ACME/assignmentLocks/driver_driver-1"), lock);
+  });
+  const batch = writeBatch(db);
+  batch.update(doc(db, "companies/ACME/assignments/assignment-1"), {
+    status: "completed",
+  });
+  batch.delete(doc(db, "companies/ACME/assignmentLocks/vehicle_vehicle-1"));
+  batch.delete(doc(db, "companies/ACME/assignmentLocks/driver_driver-1"));
+  await assertSucceeds(batch.commit());
+});
+
 test("a lock cannot be created without its matching assigned assignment", async () => {
   await seed();
   const db = env.authenticatedContext(manager.uid, manager.token).firestore();

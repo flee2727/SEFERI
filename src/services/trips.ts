@@ -125,8 +125,15 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
     return await runTransaction(db, async (transaction) => {
     const vehicleSnapshot = await transaction.get(vehicleRef);
     const vehicleLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `vehicle_${trip.vehicleId}`);
-    const vehicleLockSnapshot = await transaction.get(vehicleLockRef);
+    const [vehicleLockSnapshot, driverLockSnapshot] = await Promise.all([
+      transaction.get(vehicleLockRef),
+      transaction.get(doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`)),
+    ]);
     let completedAssignmentId: string | undefined;
+
+    if (!vehicleLockSnapshot.exists() && driverLockSnapshot.exists()) {
+      throw new Error("Sürücünün başka bir araçta bekleyen sefer ataması var. Kayıt durduruldu.");
+    }
 
     if (vehicleLockSnapshot.exists()) {
       const lock = vehicleLockSnapshot.data();
@@ -134,10 +141,8 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
         throw new Error("Araçta başka bir sürücüye ait etkin sefer kilidi var. Kayıt durduruldu.");
       }
       const assignmentRef = doc(db, "companies", trip.companyCode, "assignments", lock.assignmentId);
-      const driverLockRef = doc(db, "companies", trip.companyCode, "assignmentLocks", `driver_${uid}`);
-      const [assignmentSnapshot, driverLockSnapshot] = await Promise.all([
+      const [assignmentSnapshot] = await Promise.all([
         transaction.get(assignmentRef),
-        transaction.get(driverLockRef),
       ]);
       if (
         !assignmentSnapshot.exists() ||

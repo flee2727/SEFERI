@@ -323,6 +323,9 @@ service cloud.firestore {
       allow update: if isSystemAdmin()
         || (isManagerFor(resource.data.companyCode)
           && !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/vehicle_$(vehicleId))
+          && (!('driverId' in request.resource.data)
+            || request.resource.data.driverId == resource.data.driverId
+            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(request.resource.data.driverId)))
           && request.resource.data.companyCode == resource.data.companyCode
           && (!('driverId' in request.resource.data)
             || request.resource.data.driverId == null

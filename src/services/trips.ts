@@ -102,11 +102,12 @@ export async function saveTrip(
  */
 export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<boolean> {
   if (
-    !uid || trip.driverId !== uid || !trip.companyCode || !trip.id ||
-    !trip.signature || !Number.isFinite(trip.distanceKm) ||
+    !uid || trip.driverId !== uid || !trip.companyCode.trim() ||
+    !trip.id?.trim() || !trip.vehicleId?.trim() || !trip.signature?.trim() ||
+    !Number.isFinite(trip.distanceKm) ||
     trip.distanceKm < 0 || trip.distanceKm > 100000
   ) {
-    throw new Error("Sefer kullanıcı, şirket veya ölçüm bilgileriyle eşleşmiyor.");
+    throw new Error("Sefer kullanıcı, şirket, araç veya ölçüm bilgileriyle eşleşmiyor.");
   }
 
   const tripRef = doc(db, "trips", trip.id);
@@ -135,15 +136,30 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
     if (vehicle.companyCode !== trip.companyCode) {
       throw new Error("Sefer aracı seçili şirketle eşleşmiyor. Kayıt durduruldu.");
     }
+    if (vehicle.driverId !== uid) {
+      throw new Error("Bu araç artık sürücüye atanmış değil. Araç atamasını yenileyip tekrar deneyin.");
+    }
+    if (vehicle.status === "maintenance") {
+      throw new Error("Araç bakımda görünüyor. Bakım durumu kaldırılmadan sefer kaydedilemez.");
+    }
+
     const currentOdometer = vehicle.odometerKm;
-    if (typeof currentOdometer !== "number" || !Number.isFinite(currentOdometer) || currentOdometer < 0) {
+    if (
+      typeof currentOdometer !== "number" ||
+      !Number.isSafeInteger(currentOdometer) ||
+      currentOdometer < 0
+    ) {
       throw new Error("Araç kilometre bilgisi geçersiz. Sefer kaydı tamamlanmadı.");
+    }
+    const nextOdometer = currentOdometer + Math.round(trip.distanceKm);
+    if (!Number.isSafeInteger(nextOdometer) || nextOdometer - currentOdometer > 100000) {
+      throw new Error("Sefer mesafesi araç kilometre sınırını aşıyor. Kayıt güvenlik nedeniyle durduruldu.");
     }
 
     transaction.set(tripRef, { ...record, createdAt: serverTimestamp() });
     transaction.update(vehicleRef, {
       status: "idle",
-      odometerKm: currentOdometer + Math.round(trip.distanceKm),
+      odometerKm: nextOdometer,
     });
     return true;
   });

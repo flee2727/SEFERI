@@ -346,7 +346,12 @@ service cloud.firestore {
           && request.resource.data.odometerKm is number
           && request.resource.data.odometerKm >= resource.data.odometerKm
           && request.resource.data.odometerKm <= resource.data.odometerKm + 100000);
-      allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
+      allow delete: if isSystemAdmin()
+        || (isManagerFor(resource.data.companyCode)
+          && !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/vehicle_$(vehicleId))
+          && (!('driverId' in resource.data)
+            || resource.data.driverId == null
+            || !exists(/databases/$(database)/documents/companies/$(resource.data.companyCode)/assignmentLocks/driver_$(resource.data.driverId))));
     }
 
     match /trips/{tripId} {

@@ -43,6 +43,7 @@ import { useFleet } from '../providers/FleetProvider';
 import { createCompanyServiceRecord, watchCompanyServiceRecords, type ServiceRecord } from '../services/serviceRecords';
 import { createCompanyFuelRecord, watchCompanyFuelRecords, type FuelRecord } from '../services/fuelRecords';
 import { createCompanyRevenueRecord, updateCompanyRevenuePaidAmount, watchCompanyRevenueRecords, type RevenueRecord } from '../services/revenueRecords';
+import { demoFramesToLiveDrivers, JuryLiveDemoSimulator } from '../services/juryInnovationSuite';
 import {
   approveDriver,
   rejectDriver,
@@ -107,6 +108,8 @@ export function FleetScreen() {
     assignDriver,
     assignTrip,
     completeAssignment,
+    setLiveDrivers,
+    sendNotification,
   } = useFleet();
 
   const [mode, setMode] = useState<ModalMode>(null);
@@ -140,6 +143,7 @@ export function FleetScreen() {
   const [serviceCost, setServiceCost] = useState('');
   const [serviceOdometer, setServiceOdometer] = useState('');
   const [serviceNote, setServiceNote] = useState('');
+  const [jurySimulationRunning, setJurySimulationRunning] = useState(false);
 
   const [plate, setPlate] = useState('');
   const [selectedType, setSelectedType] = useState<VehicleTypeOption>('Çekici');
@@ -153,6 +157,35 @@ export function FleetScreen() {
   const [inspectionDue, setInspectionDue] = useState('');
   const [insuranceDue, setInsuranceDue] = useState('');
   const isDemo = user?.id.startsWith('usr_demo_') ?? false;
+
+  useEffect(() => () => {
+    JuryLiveDemoSimulator.stopSimulation();
+    setLiveDrivers([]);
+  }, [setLiveDrivers]);
+
+  function toggleJurySimulation() {
+    if (!isDemo || user?.role !== 'manager') return;
+    if (JuryLiveDemoSimulator.isRunning()) {
+      JuryLiveDemoSimulator.stopSimulation();
+      setJurySimulationRunning(false);
+      setLiveDrivers([]);
+      return;
+    }
+    try {
+      JuryLiveDemoSimulator.startSimulation(
+        (frames) => setLiveDrivers(demoFramesToLiveDrivers(frames)),
+        (notification) => sendNotification({
+          kind: notification.kind,
+          title: notification.title,
+          body: notification.body,
+          severity: notification.severity,
+        }),
+      );
+      setJurySimulationRunning(true);
+    } catch (error) {
+      Alert.alert('Demo başlatılamadı', error instanceof Error ? error.message : 'Demo modu doğrulanamadı.');
+    }
+  }
   const serviceStorageKey = `@seferi/service-history:${encodeURIComponent(user?.companyCode ?? user?.id ?? 'unknown')}:v1`;
   const fuelStorageKey = `@seferi/fuel-history:${encodeURIComponent(user?.companyCode ?? user?.id ?? 'unknown')}:v1`;
   const revenueStorageKey = `@seferi/revenue-history:${encodeURIComponent(user?.companyCode ?? user?.id ?? 'unknown')}:v1`;
@@ -759,6 +792,28 @@ export function FleetScreen() {
           subtitle={`${user?.companyName ?? 'Filo'} • araç tanımlama, atama ve bakım takibi.`}
           title="Filo"
         />
+
+        {isDemo && user?.role === 'manager' ? (
+          <GlassCard padding={14} style={{ marginBottom: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.turquoise, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>JÜRİ SUNUM MODU</Text>
+                <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 5 }}>Canlı Jüri Simülasyonu</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 10, marginTop: 3 }}>3 demo araç • hareketli GPS • senaryo uyarısı</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={toggleJurySimulation}
+                style={{ backgroundColor: jurySimulationRunning ? colors.dangerSoft : colors.turquoiseSoft, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11 }}
+              >
+                <Text style={{ color: jurySimulationRunning ? colors.danger : colors.turquoise, fontSize: 10, fontWeight: '900' }}>
+                  {jurySimulationRunning ? 'DURDUR' : 'BAŞLAT'}
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={{ color: colors.textMuted, fontSize: 9, marginTop: 8 }}>Gösterilen konumlar ve sıcaklıklar tamamen sentetiktir; gerçek araç takibi değildir.</Text>
+          </GlassCard>
+        ) : null}
 
         {vehiclesSyncError ? (
           <GlassCard padding={14} style={styles.syncErrorCard}>

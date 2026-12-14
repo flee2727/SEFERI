@@ -61,7 +61,7 @@ jobs:
 
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          android = re.search(r"\\bandroid\\s*\\{", s)
+          android = re.search(r"\bandroid\s*\{", s)
           if not android:
               raise SystemExit("Could not find android { } in generated build.gradle")
           insert_at = android.end()
@@ -78,10 +78,10 @@ jobs:
           if "signingConfigs {" not in s:
               s = s[:insert_at] + signing + s[insert_at:]
 
-          m = re.search(r"\\bbuildTypes\\s*\\{", s)
+          m = re.search(r"\bbuildTypes\s*\{", s)
           if not m:
               raise SystemExit("Could not find buildTypes { }")
-          start = re.search(r"\\brelease\\s*\\{", s[m.end():])
+          start = re.search(r"\brelease\s*\{", s[m.end():])
           if not start:
               raise SystemExit("Could not find release { } inside buildTypes")
           release_open = m.end() + start.end() - 1
@@ -98,10 +98,10 @@ jobs:
           if release_end is None:
               raise SystemExit("Could not parse release buildType block")
           block = s[release_open + 1:release_end]
-          block = re.sub(r"signingConfig\\s+signingConfigs\\.debug",
+          block = re.sub(r"signingConfig\s+signingConfigs\.debug",
                          "signingConfig signingConfigs.release", block)
           if "signingConfig" not in block:
-              block = "\\n                signingConfig signingConfigs.release" + block
+              block = "\n                signingConfig signingConfigs.release" + block
           s = s[:release_open + 1] + block + s[release_end:]
           p.write_text(s)
           print("Release signing configured; keystore values were not printed.")

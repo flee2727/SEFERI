@@ -7,6 +7,7 @@ import { colors, radius } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import { answerFleetQuestion, type AssistantReply } from '../services/fleetAssistant';
+import { JuryExecutiveAssistant } from '../services/juryInnovationSuite';
 
 const suggestions = [
   { label: 'Aylık kilometrem', question: 'Bu ay kaç km yaptım?', icon: 'speedometer-outline' as const },
@@ -118,6 +119,34 @@ export function AssistantScreen() {
               </Pressable>
             ))}
           </View>
+
+          {isManager ? (
+            <>
+              <View style={styles.sectionHeading}>
+                <View>
+                  <Text style={styles.sectionLabel}>JÜRİ • YÖNETİCİ KOMUTLARI</Text>
+                  <Text style={styles.sectionTitle}>Tek dokunuşla filo analizi</Text>
+                </View>
+                <Ionicons name="flash" size={18} color={colors.turquoise} />
+              </View>
+              <View style={styles.suggestionGrid}>
+                {JuryExecutiveAssistant.getQuickPrompts().map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => ask(item.question)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.suggestionCard, pressed && styles.pressed]}
+                  >
+                    <View style={styles.suggestionIcon}>
+                      <Ionicons name="sparkles-outline" size={18} color={colors.turquoise} />
+                    </View>
+                    <Text style={styles.suggestionText}>{item.label}</Text>
+                    <Ionicons name="arrow-up-right" size={15} color={colors.textMuted} />
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
 
           {reply ? (
             <GlassCard padding={18}>

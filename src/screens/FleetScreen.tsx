@@ -808,7 +808,7 @@ export function FleetScreen() {
                 style={{ backgroundColor: jurySimulationRunning ? colors.dangerSoft : 'rgba(53, 224, 232, 0.12)', borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11 }}
               >
                 <Text style={{ color: jurySimulationRunning ? colors.danger : colors.turquoise, fontSize: 10, fontWeight: '900' }}>
-                  {jurySimulationRunning ? 'DURDUR' : 'BAŞLAT'}
+                  {jurySimulationRunning ? 'DURDUR' : 'JÜRİ SİMÜLASYONUNU BAŞLAT'}
                 </Text>
               </Pressable>
             </View>

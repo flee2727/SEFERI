@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import NetInfo from '@react-native-community/netinfo';
 
 import {
   demoAssignments,
@@ -17,6 +18,13 @@ import {
 } from '../services/assignments';
 import { watchCompanyLiveLocations } from '../services/liveLocations';
 import { createCompanyTrip, watchCompanyTrips } from '../services/trips';
+import {
+  enqueueOfflineTrip,
+  flushOfflineTripQueue,
+  getOfflineTripQueueSummary,
+  isRetryableOfflineTripError,
+  setOnline,
+} from '../services/offlineSyncQueue';
 import {
   createCompanyVehicle,
   updateCompanyVehicleDriver,
@@ -150,6 +158,43 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
   const [liveDrivers, setLiveDrivers] = useState<LiveDriver[]>([]);
   const [readyScope, setReadyScope] = useState<string | null>(null);
   const fleetStorage = useMemo(() => getFleetStorage(user), [user]);
+
+  useEffect(() => {
+    if (fleetStorage.isDemo || !user || user.role !== 'driver' || !user.companyCode) {
+      setOnline(false);
+      return;
+    }
+
+    let active = true;
+    const synchronize = async (connected: boolean) => {
+      setOnline(connected);
+      if (connected) await flushOfflineTripQueue();
+      const summary = await getOfflineTripQueueSummary();
+      if (!active) return;
+      if (summary.failed > 0) {
+        setTripSyncError(`${summary.failed} sefer çevrimdışı kuyruğunda eşitlenemedi. Bağlantıyı kontrol edip yeniden deneyin.`);
+      } else if (summary.pending > 0) {
+        setTripSyncError(`${summary.pending} sefer bağlantı bekliyor; internet geldiğinde otomatik eşitlenecek.`);
+      } else {
+        setTripSyncError(null);
+      }
+    };
+
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      void synchronize(state.isConnected === true && state.isInternetReachable !== false);
+    });
+    void NetInfo.fetch().then((state) => {
+      void synchronize(state.isConnected === true && state.isInternetReachable !== false);
+    }).catch(() => {
+      void synchronize(false);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+      setOnline(false);
+    };
+  }, [fleetStorage.isDemo, user?.id, user?.role, user?.companyCode]);
 
   useEffect(() => {
     let mounted = true;
@@ -498,8 +543,16 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         }
         // Trip and vehicle odometer are committed atomically. Retrying the same
         // trip ID/signature is a no-op and cannot increment the odometer twice.
-        // The boolean also prevents duplicate success notifications on retries.
-        tripWasCreated = await createCompanyTrip(trip, user.id);
+        // If the network is unavailable, preserve the signed trip in a company-
+        // scoped queue and replay the same transaction after connectivity returns.
+        try {
+          tripWasCreated = await createCompanyTrip(trip, user.id);
+        } catch (error) {
+          if (!isRetryableOfflineTripError(error)) throw error;
+          await enqueueOfflineTrip(trip, user.id);
+          tripWasCreated = false;
+          setTripSyncError('İnternet bağlantısı yok. Sefer güvenli biçimde cihaz kuyruğuna alındı; bağlantı gelince eşitlenecek.');
+        }
       }
 
       const matchingAssignments = assignments.filter(

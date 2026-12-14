@@ -25,6 +25,7 @@ import {
 } from '../../lib/utils';
 import { useAuth } from '../../providers/AuthProvider';
 import { useFleet } from '../../providers/FleetProvider';
+import { retryFailedOfflineTrips } from '../../services/offlineSyncQueue';
 import type { TripRecord } from '../../types';
 
 type Filter = 'all' | 'month' | 'week';
@@ -86,7 +87,19 @@ export function TripHistoryScreen() {
           title="Seferlerim"
         />
 
-        {tripSyncError ? <GlassCard padding={12} style={styles.tripCard}><Text style={{ color: colors.warning, fontSize: 11 }}>{tripSyncError}</Text></GlassCard> : null}
+        {tripSyncError ? (
+          <GlassCard padding={12} style={styles.tripCard}>
+            <Text style={{ color: colors.warning, fontSize: 11, lineHeight: 17 }}>{tripSyncError}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void retryFailedOfflineTrips()}
+              style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingVertical: 6 }}
+            >
+              <Ionicons color={colors.turquoise} name="refresh-outline" size={15} />
+              <Text style={{ color: colors.turquoise, fontSize: 11, fontWeight: '800' }}>EŞİTLEMEYİ YENİDEN DENE</Text>
+            </Pressable>
+          </GlassCard>
+        ) : null}
 
         <View style={styles.summaryRow}>
           <MetricTile icon="navigate-outline" label="TOPLAM KM" tone="info" unit="km" value={formatNumber(totalKm)} />

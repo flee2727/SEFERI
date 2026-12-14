@@ -160,7 +160,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
   const fleetStorage = useMemo(() => getFleetStorage(user), [user]);
 
   useEffect(() => {
-    if (fleetStorage.isDemo || !user || user.role !== 'driver' || !user.companyCode) {
+    if (fleetStorage.isDemo || !user?.id || user.role !== 'driver' || !user.companyCode) {
       setOnline(false);
       return;
     }

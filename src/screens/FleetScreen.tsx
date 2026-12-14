@@ -29,6 +29,7 @@ import {
   ToggleRow,
 } from '../components/ui';
 import { VEHICLE_CATALOG, type VehicleTypeOption } from '../data/vehicleCatalog';
+import { demoLiveDrivers } from '../data/seed';
 import { colors, radius } from '../design/theme';
 import {
   addDays,
@@ -160,15 +161,15 @@ export function FleetScreen() {
 
   useEffect(() => () => {
     JuryLiveDemoSimulator.stopSimulation();
-    setLiveDrivers([]);
-  }, [setLiveDrivers]);
+    if (isDemo) setLiveDrivers(demoLiveDrivers);
+  }, [isDemo, setLiveDrivers]);
 
   function toggleJurySimulation() {
     if (!isDemo || user?.role !== 'manager') return;
     if (JuryLiveDemoSimulator.isRunning()) {
       JuryLiveDemoSimulator.stopSimulation();
       setJurySimulationRunning(false);
-      setLiveDrivers([]);
+      setLiveDrivers(demoLiveDrivers);
       return;
     }
     try {

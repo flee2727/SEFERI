@@ -473,6 +473,8 @@ service cloud.firestore {
             'averageSpeedKmh', 'trailerLocked', 'trailerSealed', 'sealNo',
             'coldChain', 'minTemp', 'maxTemp', 'fuelLiters', 'fuelCost',
             'carbonKg', 'drivingScore', 'deliveryStatus', 'deliveryNote',
+            'plannedDistanceKm', 'plannedDurationMinutes', 'plannedArrivalAt',
+            'recipientName', 'deliveryLatitude', 'deliveryLongitude', 'deliveryRecordedAt',
             'events', 'signature', 'createdAt'
           ])
           && request.resource.data.createdAt == request.time
@@ -500,6 +502,31 @@ service cloud.firestore {
             || (request.resource.data.sealNo is string && request.resource.data.sealNo.size() <= 64))
           && (!('deliveryNote' in request.resource.data)
             || (request.resource.data.deliveryNote is string && request.resource.data.deliveryNote.size() <= 1000))
+          && (!('plannedDistanceKm' in request.resource.data)
+            || (request.resource.data.plannedDistanceKm is number
+              && request.resource.data.plannedDistanceKm >= 0
+              && request.resource.data.plannedDistanceKm <= 100000))
+          && (!('plannedDurationMinutes' in request.resource.data)
+            || (request.resource.data.plannedDurationMinutes is number
+              && request.resource.data.plannedDurationMinutes >= 0
+              && request.resource.data.plannedDurationMinutes <= 1000000))
+          && (!('plannedArrivalAt' in request.resource.data)
+            || (request.resource.data.plannedArrivalAt is string
+              && request.resource.data.plannedArrivalAt.size() <= 40))
+          && (!('recipientName' in request.resource.data)
+            || (request.resource.data.recipientName is string
+              && request.resource.data.recipientName.size() <= 120))
+          && (!('deliveryLatitude' in request.resource.data)
+            || (request.resource.data.deliveryLatitude is number
+              && request.resource.data.deliveryLatitude >= -90
+              && request.resource.data.deliveryLatitude <= 90))
+          && (!('deliveryLongitude' in request.resource.data)
+            || (request.resource.data.deliveryLongitude is number
+              && request.resource.data.deliveryLongitude >= -180
+              && request.resource.data.deliveryLongitude <= 180))
+          && (!('deliveryRecordedAt' in request.resource.data)
+            || (request.resource.data.deliveryRecordedAt is string
+              && request.resource.data.deliveryRecordedAt.size() <= 40))
           && request.resource.data.durationSeconds is number
           && request.resource.data.durationSeconds >= 0
           && request.resource.data.distanceKm is number

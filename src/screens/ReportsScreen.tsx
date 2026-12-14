@@ -30,6 +30,7 @@ import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import { ReportDocumentExporter } from '../services/reportDocumentExporter';
 import type { TabularReportInput } from '../services/reportDocumentExporter';
+import { EsgSustainabilityEngine } from '../services/juryInnovationSuite';
 
 type Period = 'week' | 'month' | 'all';
 
@@ -62,6 +63,14 @@ export function ReportsScreen() {
     ? Math.round(filtered.reduce((sum, trip) => sum + trip.drivingScore, 0) / filtered.length)
     : 0;
   const costPerKm = totalKm > 0 ? totalCost / totalKm : 0;
+  const esgImpact = EsgSustainabilityEngine.calculateImpact({
+    companyCode: user?.companyCode ?? 'UNKNOWN',
+    periodLabel: periodLabels[period],
+    totalDistanceKm: totalKm,
+    actualFuelLiters: totalFuel,
+    averageFuelPriceTry: totalFuel > 0 ? totalCost / totalFuel : 0,
+    fleetSafetyScore: averageScore,
+  });
 
   const driverStats = useMemo(() => {
     const map = new Map<
@@ -205,6 +214,29 @@ export function ReportsScreen() {
             value={formatNumber(totalCarbon, 0)}
           />
         </View>
+
+        <GlassCard padding={17} style={styles.scoreCard}>
+          <View style={styles.scoreHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardEyebrow}>ESG • TAHMİNİ ÇEVRESEL ETKİ</Text>
+              <Text style={styles.scoreHint}>{periodLabels[period]} • 34 L/100 km referans tüketim varsayımı</Text>
+            </View>
+            <Ionicons name="leaf-outline" size={22} color={colors.success} />
+          </View>
+          <View style={styles.metricRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardEyebrow}>ÖNLENEN YAKIT İSRAFI</Text>
+              <Text style={[styles.scoreValue, { color: colors.turquoise }]}>{formatMoney(esgImpact.savedFuelTry, true)}</Text>
+              <Text style={styles.scoreHint}>{formatNumber(esgImpact.savedFuelLiters, 1)} L tahmini tasarruf</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardEyebrow}>AZALTILAN CO₂</Text>
+              <Text style={[styles.scoreValue, { color: colors.success }]}>{formatNumber(esgImpact.preventedCo2Kg, 1)} kg</Text>
+              <Text style={styles.scoreHint}>{esgImpact.equivalentTreesPlanted} ağaç-yıl eşdeğeri</Text>
+            </View>
+          </View>
+          <Text style={styles.scope}>Bu değerler 34 L/100 km varsayımsal referansa göre tahmindir; doğrulanmış yakıt tasarrufu veya emisyon ölçümü değildir.</Text>
+        </GlassCard>
 
         <GlassCard padding={17} style={styles.scoreCard}>
           <View style={styles.scoreHeader}>

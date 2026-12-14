@@ -552,6 +552,16 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
           await enqueueOfflineTrip(trip, user.id);
           tripWasCreated = false;
           setTripSyncError('İnternet bağlantısı yok. Sefer güvenli biçimde cihaz kuyruğuna alındı; bağlantı gelince eşitlenecek.');
+          void flushOfflineTripQueue().then(async () => {
+            const summary = await getOfflineTripQueueSummary();
+            if (summary.failed > 0) {
+              setTripSyncError(`${summary.failed} sefer eşitlenemedi. Yeniden denemeyi kullanabilirsiniz.`);
+            } else if (summary.pending > 0) {
+              setTripSyncError(`${summary.pending} sefer bağlantı bekliyor; internet geldiğinde otomatik eşitlenecek.`);
+            } else {
+              setTripSyncError(null);
+            }
+          });
         }
       }
 

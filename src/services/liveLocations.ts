@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 
 import { auth, db } from '../../firebase';
+import { DataModeGuard } from './dataModeGuard';
 import type { LiveDriver } from '../types';
 
 const BACKGROUND_TASK = 'seferi-background-live-location';
@@ -45,6 +46,21 @@ function timestampMillis(value: unknown): number {
 }
 
 export function publishLiveLocation(input: LiveLocationInput) {
+  const authenticatedUid = auth.currentUser?.uid;
+  const session = DataModeGuard.getContext();
+  if (
+    !authenticatedUid ||
+    authenticatedUid !== input.driverId ||
+    input.driverId.startsWith('usr_demo_') ||
+    (session.uid !== null && (
+      !DataModeGuard.isLiveMode() ||
+      session.uid !== input.driverId ||
+      session.role !== 'driver' ||
+      session.companyCode !== input.companyCode
+    ))
+  ) {
+    return Promise.reject(new Error('[SEFERI_GUARD] Canlı konum yalnızca eşleşen doğrulanmış sürücü oturumundan gönderilebilir.'));
+  }
   if (
     !input.driverId || !input.companyCode ||
     !Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90 ||

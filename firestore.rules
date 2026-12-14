@@ -274,6 +274,138 @@ service cloud.firestore {
           && request.resource.data.status == 'completed';
         allow delete: if false;
       }
+
+      match /fuelRecords/{recordId} {
+        allow read: if canReadCompany(companyCode);
+        allow create: if (isSystemAdmin() || isManagerFor(companyCode))
+          && request.resource.data.keys().hasAll([
+            'vehicleId', 'plate', 'date', 'liters', 'cost',
+            'odometer', 'fullTank', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'vehicleId', 'plate', 'date', 'liters', 'cost',
+            'odometer', 'fullTank', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.companyCode == companyCode
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.vehicleId is string
+          && request.resource.data.vehicleId.size() <= 128
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == companyCode
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate == request.resource.data.plate
+          && request.resource.data.plate is string
+          && request.resource.data.plate.size() <= 24
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.liters is number
+          && request.resource.data.liters > 0
+          && request.resource.data.liters <= 10000
+          && request.resource.data.cost is number
+          && request.resource.data.cost >= 0
+          && request.resource.data.cost <= 1000000000
+          && request.resource.data.odometer is number
+          && request.resource.data.odometer >= 0
+          && request.resource.data.fullTank is bool;
+        allow update, delete: if false;
+      }
+
+      match /serviceRecords/{recordId} {
+        allow read: if canReadCompany(companyCode);
+        allow create: if (isSystemAdmin() || isManagerFor(companyCode))
+          && request.resource.data.keys().hasAll([
+            'vehicleId', 'plate', 'title', 'provider', 'date',
+            'cost', 'odometer', 'note', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'vehicleId', 'plate', 'title', 'provider', 'date',
+            'cost', 'odometer', 'note', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.companyCode == companyCode
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.vehicleId is string
+          && request.resource.data.vehicleId.size() <= 128
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == companyCode
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate == request.resource.data.plate
+          && request.resource.data.plate is string
+          && request.resource.data.plate.size() <= 24
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.provider is string
+          && request.resource.data.provider.size() <= 120
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.cost is number
+          && request.resource.data.cost >= 0
+          && request.resource.data.cost <= 1000000000
+          && request.resource.data.odometer is number
+          && request.resource.data.odometer >= 0
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 1000;
+        allow update, delete: if false;
+      }
+
+      match /revenueRecords/{recordId} {
+        allow read: if canReadCompany(companyCode);
+        allow create: if (isSystemAdmin() || isManagerFor(companyCode))
+          && request.resource.data.keys().hasAll([
+            'tripId', 'vehicleId', 'plate', 'routeLabel', 'customerName',
+            'invoiceNo', 'issueDate', 'dueDate', 'amount', 'paidAmount',
+            'note', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'tripId', 'vehicleId', 'plate', 'routeLabel', 'customerName',
+            'invoiceNo', 'issueDate', 'dueDate', 'amount', 'paidAmount',
+            'note', 'companyCode', 'createdBy', 'createdAt'
+          ])
+          && request.resource.data.companyCode == companyCode
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.tripId is string
+          && request.resource.data.tripId.size() <= 128
+          && exists(/databases/$(database)/documents/trips/$(request.resource.data.tripId))
+          && get(/databases/$(database)/documents/trips/$(request.resource.data.tripId)).data.companyCode == companyCode
+          && request.resource.data.vehicleId is string
+          && request.resource.data.vehicleId.size() <= 128
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == companyCode
+          && request.resource.data.plate is string
+          && request.resource.data.plate.size() <= 24
+          && request.resource.data.routeLabel is string
+          && request.resource.data.routeLabel.size() <= 324
+          && request.resource.data.customerName is string
+          && request.resource.data.customerName.size() > 0
+          && request.resource.data.customerName.size() <= 120
+          && request.resource.data.invoiceNo is string
+          && request.resource.data.invoiceNo.size() > 0
+          && request.resource.data.invoiceNo.size() <= 64
+          && request.resource.data.issueDate is string
+          && request.resource.data.issueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.dueDate is string
+          && request.resource.data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0
+          && request.resource.data.amount <= 1000000000
+          && request.resource.data.paidAmount is number
+          && request.resource.data.paidAmount >= 0
+          && request.resource.data.paidAmount <= request.resource.data.amount
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 1000;
+        allow update: if (isSystemAdmin() || isManagerFor(companyCode))
+          && resource.data.companyCode == companyCode
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'paidAmount', 'paymentUpdatedBy', 'paymentUpdatedAt'
+          ])
+          && request.resource.data.paidAmount is number
+          && request.resource.data.paidAmount >= 0
+          && request.resource.data.paidAmount <= resource.data.amount
+          && request.resource.data.paymentUpdatedBy == request.auth.uid
+          && request.resource.data.paymentUpdatedAt == request.time;
+        allow delete: if false;
+      }
     }
 
     match /vehicles/{vehicleId} {

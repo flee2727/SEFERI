@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   Avatar,
@@ -28,7 +28,8 @@ import {
 } from '../lib/utils';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
-import type { TripRecord } from '../types';
+import { ReportDocumentExporter } from '../services/reportDocumentExporter';
+import type { TabularReportInput } from '../services/reportDocumentExporter';
 
 type Period = 'week' | 'month' | 'all';
 
@@ -108,19 +109,34 @@ export function ReportsScreen() {
   const maxVehicleCost = Math.max(...vehicleStats.map((item) => item.cost), 1);
 
   async function shareReport() {
-    await Share.share({
-      message:
-        `SEFERÎ • FİLO MALİYET RAPORU\n` +
-        `${user?.companyName ?? ''} • ${periodLabels[period]}\n\n` +
-        `Sefer sayısı: ${filtered.length}\n` +
-        `Toplam mesafe: ${formatNumber(totalKm)} km\n` +
-        `Yakıt: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
-        `Karbon: ${formatNumber(totalCarbon, 1)} kg CO₂\n` +
-        `Km başına: ${formatMoney(costPerKm)}\n` +
-        `Ortalama sürüş skoru: ${averageScore}/100\n\n` +
-        `Sürücü performansı:\n` +
-        driverStats.map((driver) => `• ${driver.name}: ${driver.score}/100 • ${formatNumber(driver.km)} km • ${formatMoney(driver.cost)}`).join('\n'),
-    }).catch(() => undefined);
+    const report: TabularReportInput = {
+      companyCode: user?.companyCode ?? 'UNKNOWN',
+      companyName: user?.companyName ?? undefined,
+      category: 'trip',
+      title: 'Filo Sefer ve Maliyet Raporu',
+      subtitle: periodLabels[period],
+      headers: ['Tarih', 'Plaka', 'Sürücü', 'Başlangıç', 'Varış', 'Mesafe (km)', 'Yakıt (L)', 'Yakıt maliyeti', 'CO₂ (kg)', 'Sürüş skoru'],
+      rows: filtered.map((trip) => [
+        formatDateShort(trip.startTime),
+        trip.plate,
+        trip.driverName,
+        trip.routeFrom,
+        trip.routeTo,
+        Number(trip.distanceKm.toFixed(1)),
+        Number(trip.fuelLiters.toFixed(1)),
+        Number(trip.fuelCost.toFixed(2)),
+        Number(trip.carbonKg.toFixed(1)),
+        trip.drivingScore,
+      ]),
+      summaryMetrics: [
+        { label: 'Sefer sayısı', value: String(filtered.length) },
+        { label: 'Toplam mesafe', value: `${formatNumber(totalKm)} km` },
+        { label: 'Yakıt maliyeti', value: formatMoney(totalCost) },
+        { label: 'Km başına maliyet', value: formatMoney(costPerKm) },
+        { label: 'Ortalama sürüş skoru', value: `${averageScore}/100` },
+      ],
+    };
+    await ReportDocumentExporter.shareCsvText(report).catch(() => undefined);
   }
 
   return (

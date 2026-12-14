@@ -8,6 +8,7 @@ import type { TabKey } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import { AlertsScreen } from './AlertsScreen';
+import { AssistantScreen } from './AssistantScreen';
 import { AuthScreen } from './AuthScreen';
 import { DriverHomeScreen } from './driver/DriverHomeScreen';
 import { TripHistoryScreen } from './driver/TripHistoryScreen';
@@ -22,6 +23,7 @@ const driverTabs: TabItem[] = [
   { key: 'home', label: 'Ana Sayfa', icon: 'home-outline', activeIcon: 'home' },
   { key: 'trips', label: 'Seferler', icon: 'navigate-outline', activeIcon: 'navigate' },
   { key: 'alerts', label: 'Bildirim', icon: 'notifications-outline', activeIcon: 'notifications' },
+  { key: 'assistant', label: 'Asistan', icon: 'sparkles-outline', activeIcon: 'sparkles' },
   { key: 'vehicle', label: 'Aracım', icon: 'bus-outline', activeIcon: 'bus' },
   { key: 'profile', label: 'Profil', icon: 'person-outline', activeIcon: 'person' },
 ];
@@ -30,6 +32,7 @@ const managerTabs: TabItem[] = [
   { key: 'live', label: 'Canlı', icon: 'radio-outline', activeIcon: 'radio' },
   { key: 'fleet', label: 'Filo', icon: 'car-outline', activeIcon: 'car-sport' },
   { key: 'alerts', label: 'Bildirim', icon: 'notifications-outline', activeIcon: 'notifications' },
+  { key: 'assistant', label: 'Asistan', icon: 'sparkles-outline', activeIcon: 'sparkles' },
   { key: 'reports', label: 'Raporlar', icon: 'bar-chart-outline', activeIcon: 'bar-chart' },
   { key: 'profile', label: 'Profil', icon: 'person-outline', activeIcon: 'person' },
 ];
@@ -158,6 +161,8 @@ export function AppShell() {
           return <FleetScreen />;
         case 'alerts':
           return <AlertsScreen />;
+        case 'assistant':
+          return <AssistantScreen />;
         case 'reports':
           return <ReportsScreen />;
         case 'profile':
@@ -173,6 +178,8 @@ export function AppShell() {
         return <TripHistoryScreen />;
       case 'alerts':
         return <AlertsScreen />;
+      case 'assistant':
+        return <AssistantScreen />;
       case 'vehicle':
         return (
           <VehicleScreen

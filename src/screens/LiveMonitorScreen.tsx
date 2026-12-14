@@ -59,6 +59,9 @@ export function LiveMonitorScreen() {
     };
   }, [isDemo]);
 
+  const offlineDrivers = isDemo || freshnessClock === 0
+    ? []
+    : liveDrivers.filter((driver) => driver.updatedAt > 0 && freshnessClock - driver.updatedAt >= 90_000);
   const trackedDrivers = isDemo
     ? liveDrivers
     : liveDrivers.filter((driver) => driver.updatedAt > 0 && (freshnessClock === 0 || freshnessClock - driver.updatedAt < 90_000));
@@ -232,6 +235,26 @@ export function LiveMonitorScreen() {
             </View>
           </View>
         </GlassCard>
+
+        {!isDemo && offlineDrivers.length > 0 ? (
+          <GlassCard padding={15} style={styles.offlineCard}>
+            <View style={styles.offlineHeader}>
+              <Ionicons color={colors.warning} name="cloud-offline-outline" size={17} />
+              <Text style={styles.offlineTitle}>Bağlantısı kesilen araçlar</Text>
+              <Pill label={`${offlineDrivers.length} ARAÇ`} tone="warning" />
+            </View>
+            <Text style={styles.offlineHint}>90 saniyeden uzun süredir yeni GPS kaydı göndermeyen araçlar. Son konumları canlı kabul edilmez.</Text>
+            {offlineDrivers.map((driver) => (
+              <View key={driver.id} style={styles.offlineRow}>
+                <View style={styles.offlineDriverText}>
+                  <Text style={styles.offlineDriverName}>{driver.name} • {driver.plate}</Text>
+                  <Text style={styles.offlineDriverMeta}>Son kayıt: {relativeTime(new Date(driver.updatedAt))}</Text>
+                </View>
+                <Ionicons color={colors.warning} name="alert-circle-outline" size={17} />
+              </View>
+            ))}
+          </GlassCard>
+        ) : null}
 
         {selected ? (
           <GlassCard padding={17} style={styles.selectedCard}>
@@ -582,6 +605,14 @@ const styles = StyleSheet.create({
     width: 88,
   },
   scoreBar: { flex: 1 },
+  offlineCard: { marginTop: 10, marginBottom: 12, borderColor: 'rgba(255, 190, 92, 0.28)' },
+  offlineHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  offlineTitle: { flex: 1, color: colors.text, fontSize: 11, fontWeight: '800' },
+  offlineHint: { color: colors.textMuted, fontSize: 8, lineHeight: 13, marginTop: 7, marginBottom: 4 },
+  offlineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
+  offlineDriverText: { flex: 1, gap: 3 },
+  offlineDriverName: { color: colors.text, fontSize: 9, fontWeight: '800' },
+  offlineDriverMeta: { color: colors.textFaint, fontSize: 8 },
   selectedActions: {
     flexDirection: 'row',
     gap: 7,

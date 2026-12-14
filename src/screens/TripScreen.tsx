@@ -56,6 +56,7 @@ import {
   type LiveLocationInput,
 } from '../services/liveLocations';
 import { captureTripPhoto } from '../services/camera';
+import { estimateDrivingRoute, type RouteEstimate } from '../services/routePlanning';
 import { calculateDrivingScore, type DrivingEvent } from '../services/risk';
 import { requestTripLocationPermission, watchTripLocation } from '../services/location';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
@@ -124,6 +125,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [coDriver, setCoDriver] = useState('');
   const [routeFrom, setRouteFrom] = useState(assignment?.routeFrom ?? 'İstanbul, Hadımköy');
   const [routeTo, setRouteTo] = useState(assignment?.routeTo ?? 'Ankara, Sincan');
+  const [routeEstimate, setRouteEstimate] = useState<RouteEstimate | null>(null);
+  const [routeEstimateLoading, setRouteEstimateLoading] = useState(false);
+  const [routeEstimateError, setRouteEstimateError] = useState<string | null>(null);
   const [trailerLocked, setTrailerLocked] = useState(false);
   const [trailerSealed, setTrailerSealed] = useState(false);
   const [sealNo, setSealNo] = useState('');
@@ -156,8 +160,24 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>('delivered');
   const [deliveryNote, setDeliveryNote] = useState('');
+  const [recipientName, setRecipientName] = useState('');
   const [savedTrip, setSavedTrip] = useState<TripRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const calculateRouteEstimate = async () => {
+    if (routeEstimateLoading) return;
+    setRouteEstimateLoading(true);
+    setRouteEstimateError(null);
+    setRouteEstimate(null);
+    try {
+      const result = await estimateDrivingRoute(routeFrom, routeTo);
+      setRouteEstimate(result);
+    } catch (routeError) {
+      setRouteEstimateError(routeError instanceof Error ? routeError.message : 'Rota hesaplanamadı.');
+    } finally {
+      setRouteEstimateLoading(false);
+    }
+  };
 
   const cameraRef = useRef<CameraView | null>(null);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
@@ -237,6 +257,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           validNumber(pending.drivingScore, 100) &&
           (pending.tripType === 'solo' || pending.tripType === 'shared') &&
           ['delivered', 'partial', 'damaged', 'missing'].includes(String(pending.deliveryStatus)) &&
+          (pending.recipientName === undefined || (typeof pending.recipientName === 'string' && pending.recipientName.length <= 120)) &&
+          (pending.deliveryLatitude === undefined || (typeof pending.deliveryLatitude === 'number' && Number.isFinite(pending.deliveryLatitude) && pending.deliveryLatitude >= -90 && pending.deliveryLatitude <= 90)) &&
+          (pending.deliveryLongitude === undefined || (typeof pending.deliveryLongitude === 'number' && Number.isFinite(pending.deliveryLongitude) && pending.deliveryLongitude >= -180 && pending.deliveryLongitude <= 180)) &&
+          (pending.deliveryRecordedAt === undefined || validDate(pending.deliveryRecordedAt)) &&
           typeof pending.trailerLocked === 'boolean' &&
           typeof pending.trailerSealed === 'boolean' &&
           typeof pending.coldChain === 'boolean' &&
@@ -261,6 +285,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         setTripType(restoredTrip.tripType);
         setDeliveryStatus(restoredTrip.deliveryStatus);
         setDeliveryNote(restoredTrip.deliveryNote ?? '');
+        setRecipientName(restoredTrip.recipientName ?? '');
         setTrailerLocked(restoredTrip.trailerLocked);
         setTrailerSealed(restoredTrip.trailerSealed);
         setSealNo(restoredTrip.sealNo ?? '');
@@ -778,8 +803,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
   async function finalizeTrip() {
     if (!startTimeRef.current && !tripDraftRef.current) return;
-    if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000) {
-      Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim notu en fazla 1.000 karakter olabilir.');
+    if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000 || recipientName.trim().length > 120) {
+      Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim alan kişi 120, teslim notu 1.000 karakter olabilir.');
       return;
     }
     if (trailerSealed && !sealNo.trim()) {
@@ -814,6 +839,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           coDriver: tripType === 'shared' ? coDriver.trim() || undefined : undefined,
           routeFrom: routeFrom.trim() || 'Bilinmeyen çıkış',
           routeTo: routeTo.trim() || 'Bilinmeyen varış',
+          plannedDistanceKm: routeEstimate?.distanceKm,
+          plannedDurationMinutes: routeEstimate?.durationMinutes,
+          plannedArrivalAt: routeEstimate ? new Date(Date.parse(routeEstimate.calculatedAt) + routeEstimate.durationMinutes * 60_000).toISOString() : undefined,
           startTime: new Date(tripStartTime).toISOString(),
           endTime: new Date(end).toISOString(),
           durationSeconds,
@@ -836,6 +864,10 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
           drivingScore: finalScore,
           deliveryStatus,
           deliveryNote: deliveryNote.trim() || undefined,
+          recipientName: recipientName.trim() || undefined,
+          deliveryLatitude: gpsReady && Number.isFinite(position.latitude) ? position.latitude : undefined,
+          deliveryLongitude: gpsReady && Number.isFinite(position.longitude) ? position.longitude : undefined,
+          deliveryRecordedAt: new Date(end).toISOString(),
           events: finalEvents,
           signature: '',
           createdAt: new Date().toISOString(),
@@ -845,6 +877,23 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         );
         const seal = await createSeal(sealPayload);
         trip = { ...trip, signature: seal.signature };
+        tripDraftRef.current = trip;
+      } else {
+        // A recovered draft may be edited before retry; reapply the latest
+        // delivery fields and regenerate its local integrity digest.
+        const updatedTrip: TripRecord = {
+          ...trip,
+          deliveryStatus,
+          deliveryNote: deliveryNote.trim() || undefined,
+          recipientName: recipientName.trim() || undefined,
+          deliveryLatitude: gpsReady ? position.latitude : trip.deliveryLatitude,
+          deliveryLongitude: gpsReady ? position.longitude : trip.deliveryLongitude,
+        };
+        const updatedPayload = Object.fromEntries(
+          Object.entries(updatedTrip).filter(([key]) => !['signature', 'preTripPhoto', 'postTripPhoto', 'createdAt'].includes(key)),
+        );
+        const updatedSeal = await createSeal(updatedPayload);
+        trip = { ...updatedTrip, signature: updatedSeal.signature };
         tripDraftRef.current = trip;
       }
 
@@ -1023,9 +1072,19 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
             </View>
             <Divider />
             <InfoRow icon="time-outline" label="Süre" value={formatDuration(savedTrip.durationSeconds, true)} />
-            <InfoRow icon="navigate-outline" label="Mesafe" value={`${formatNumber(savedTrip.distanceKm, 1)} km`} />
+            <InfoRow icon="navigate-outline" label="Ölçülen mesafe" value={`${formatNumber(savedTrip.distanceKm, 1)} km`} />
+            {savedTrip.plannedDistanceKm != null ? (
+              <InfoRow
+                icon="map-outline"
+                label="Planlanan rota / tahmini varış"
+                value={`${formatNumber(savedTrip.plannedDistanceKm, 1)} km • ${savedTrip.plannedArrivalAt ? formatClock(savedTrip.plannedArrivalAt) : '—'}`}
+              />
+            ) : null}
             <InfoRow icon="water-outline" label="Yakıt maliyeti" value={formatMoney(savedTrip.fuelCost)} />
             <InfoRow icon="leaf-outline" label="Karbon" value={`${savedTrip.carbonKg.toFixed(1)} kg`} />
+            <InfoRow icon="person-outline" label="Teslim alan" value={savedTrip.recipientName ?? 'Belirtilmedi'} />
+            <InfoRow icon="location-outline" label="Teslim GPS" value={savedTrip.deliveryLatitude != null && savedTrip.deliveryLongitude != null ? `${savedTrip.deliveryLatitude.toFixed(5)}, ${savedTrip.deliveryLongitude.toFixed(5)}` : 'Kaydedilmedi'} />
+            <InfoRow icon="calendar-outline" label="Teslim zamanı" value={savedTrip.deliveryRecordedAt ? formatClock(savedTrip.deliveryRecordedAt) : formatClock(savedTrip.endTime)} />
             <InfoRow
               icon="lock-closed-outline"
               label="Dorse mührü"
@@ -1117,6 +1176,15 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
                 })}
               </View>
               <TextField
+                autoCapitalize="words"
+                icon="person-outline"
+                label="Teslim alan kişi (isteğe bağlı)"
+                maxLength={120}
+                onChangeText={setRecipientName}
+                placeholder="Ad soyad"
+                value={recipientName}
+              />
+              <TextField
                 icon="create-outline"
                 label="Teslim notu"
                 maxLength={1000}
@@ -1135,6 +1203,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               <InfoRow icon="navigate-outline" label="Mesafe" value={`${formatNumber(distance, 1)} km`} />
               <InfoRow icon="cash-outline" label="Yakıt tahmini" value={`${formatMoney(fuel.cost)} • ${fuel.liters.toFixed(1)} L`} />
               <InfoRow icon="leaf-outline" label="Karbon" value={`${fuel.carbon.toFixed(1)} kg CO₂`} />
+              <InfoRow icon="person-outline" label="Teslim alan" value={recipientName.trim() || 'Belirtilmedi'} />
+              <InfoRow icon="location-outline" label="Teslim GPS" value={gpsReady ? `${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}` : 'GPS alınamadı'} />
               <InfoRow
                 icon="lock-closed-outline"
                 label="Mühür"
@@ -1469,7 +1539,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               icon="radio-button-on-outline"
               label="Çıkış noktası"
               maxLength={160}
-              onChangeText={setRouteFrom}
+              onChangeText={(value) => { setRouteFrom(value); setRouteEstimate(null); setRouteEstimateError(null); }}
               placeholder="Örn. İstanbul, Hadımköy"
               value={routeFrom}
             />
@@ -1477,10 +1547,44 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               icon="location-outline"
               label="Varış noktası"
               maxLength={160}
-              onChangeText={setRouteTo}
+              onChangeText={(value) => { setRouteTo(value); setRouteEstimate(null); setRouteEstimateError(null); }}
               placeholder="Örn. Ankara, Sincan"
               value={routeTo}
             />
+            <View style={styles.routeEstimatePanel}>
+              <View style={styles.routeEstimateHeading}>
+                <View style={styles.routeEstimateCopy}>
+                  <Text style={styles.routeEstimateTitle}>AKILLI ROTA TAHMİNİ</Text>
+                  <Text style={styles.routeEstimateHint}>Harita rotasına göre yaklaşık mesafe ve sürüş süresi.</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={routeEstimateLoading}
+                  onPress={() => void calculateRouteEstimate()}
+                  style={[styles.routeEstimateButton, routeEstimateLoading && styles.routeEstimateButtonDisabled]}
+                >
+                  {routeEstimateLoading
+                    ? <ActivityIndicator color={colors.turquoise} size="small" />
+                    : <Ionicons color={colors.turquoise} name="navigate-outline" size={17} />}
+                  <Text style={styles.routeEstimateButtonText}>{routeEstimateLoading ? 'HESAPLANIYOR' : 'ROTA HESAPLA'}</Text>
+                </Pressable>
+              </View>
+              {routeEstimate ? (
+                <View style={styles.routeEstimateResult}>
+                  <View style={styles.routeEstimateMetric}>
+                    <Text style={styles.routeEstimateValue}>{formatNumber(routeEstimate.distanceKm, 1)} km</Text>
+                    <Text style={styles.routeEstimateLabel}>TAHMİNİ MESAFE</Text>
+                  </View>
+                  <View style={styles.routeEstimateDivider} />
+                  <View style={styles.routeEstimateMetric}>
+                    <Text style={styles.routeEstimateValue}>{new Date(Date.parse(routeEstimate.calculatedAt) + routeEstimate.durationMinutes * 60_000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</Text>
+                    <Text style={styles.routeEstimateLabel}>ŞİMDİ ÇIKILIRSA VARIŞ</Text>
+                  </View>
+                </View>
+              ) : null}
+              {routeEstimateError ? <Text style={styles.routeEstimateError}>{routeEstimateError}</Text> : null}
+              <Text style={styles.routeEstimateDisclaimer}>Bilgilendirme amaçlı tahmindir; trafik, mola ve yol koşullarını içermez.</Text>
+            </View>
             {tripType === 'shared' ? (
               <TextField
                 icon="people-outline"
@@ -1626,6 +1730,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  routeEstimatePanel: {
+    marginTop: 8,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: 'rgba(79, 211, 205, 0.055)',
+    borderWidth: 1,
+    borderColor: 'rgba(79, 211, 205, 0.18)',
+    gap: 10,
+  },
+  routeEstimateHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  routeEstimateCopy: { flex: 1, gap: 3 },
+  routeEstimateTitle: { color: colors.turquoise, fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
+  routeEstimateHint: { color: colors.textMuted, fontSize: 10, lineHeight: 14 },
+  routeEstimateButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 9,
+    borderRadius: 10, borderWidth: 1, borderColor: 'rgba(79, 211, 205, 0.35)',
+  },
+  routeEstimateButtonDisabled: { opacity: 0.6 },
+  routeEstimateButtonText: { color: colors.turquoise, fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
+  routeEstimateResult: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 5 },
+  routeEstimateMetric: { flex: 1, gap: 3 },
+  routeEstimateValue: { color: colors.text, fontSize: 17, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  routeEstimateLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '800', letterSpacing: 0.8 },
+  routeEstimateDivider: { width: 1, height: 30, backgroundColor: colors.border },
+  routeEstimateError: { color: colors.danger, fontSize: 10, lineHeight: 14 },
+  routeEstimateDisclaimer: { color: colors.textFaint, fontSize: 8, lineHeight: 12 },
   assignmentCard: { marginBottom: 12 },
   assignmentTop: {
     flexDirection: 'row',

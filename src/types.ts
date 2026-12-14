@@ -84,6 +84,10 @@ export type TripRecord = {
   coDriver?: string;
   routeFrom: string;
   routeTo: string;
+  /** Optional planning estimate; distinct from the GPS-measured trip distance. */
+  plannedDistanceKm?: number;
+  plannedDurationMinutes?: number;
+  plannedArrivalAt?: string;
   startTime: string;
   endTime: string;
   durationSeconds: number;
@@ -104,6 +108,10 @@ export type TripRecord = {
   drivingScore: number;
   deliveryStatus: 'delivered' | 'damaged' | 'missing' | 'partial';
   deliveryNote?: string;
+  recipientName?: string;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
+  deliveryRecordedAt?: string;
   events: TripEvent[];
   signature: string;
   createdAt: string;

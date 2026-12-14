@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   EmptyState,
@@ -28,6 +29,17 @@ import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import { evaluateTemperature, getVehicleMaintenanceReminders } from '../services/operations';
 
+const inspectionItems = [
+  { id: 'tires', label: 'Lastikler ve bijonlar', detail: 'Gözle kontrol, belirgin hasar veya basınç uyarısı yok', icon: 'disc-outline' as const },
+  { id: 'lights', label: 'Farlar ve sinyaller', detail: 'Aydınlatma ve sinyal lambaları çalışıyor', icon: 'bulb-outline' as const },
+  { id: 'brakes', label: 'Fren ve ikazlar', detail: 'Fren uyarısı veya olağan dışı belirti yok', icon: 'alert-circle-outline' as const },
+  { id: 'mirrors', label: 'Aynalar ve camlar', detail: 'Görüş alanı açık, aynalar sağlam', icon: 'eye-outline' as const },
+  { id: 'equipment', label: 'Zorunlu ekipman', detail: 'İlk yardım çantası, reflektör ve yangın söndürücü mevcut', icon: 'briefcase-outline' as const },
+  { id: 'cargo', label: 'Yük ve kapı güvenliği', detail: 'Yük sabitleme, kapılar ve mühür kontrol edildi', icon: 'lock-closed-outline' as const },
+] as const;
+
+type InspectionState = { checked: string[]; completedAt: string | null };
+
 type Props = {
   onStartTrip: () => void;
   onNavigateAlerts: () => void;
@@ -54,16 +66,60 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
     trips,
   } = useFleet();
   const isDemo = user?.id.startsWith('usr_demo_') ?? false;
+  const vehicle = vehicles.find((item) => item.driverId === user?.id);
   const [temperature, setTemperature] = useState(4.2);
   const [reported, setReported] = useState(false);
   const [now, setNow] = useState(0);
+  const [inspection, setInspection] = useState<InspectionState>({ checked: [], completedAt: null });
+  const [inspectionReady, setInspectionReady] = useState(false);
+  const inspectionKey = useMemo(
+    () => `@seferi/inspection:${encodeURIComponent(user?.id ?? 'guest')}:${encodeURIComponent(vehicle?.id ?? 'no-vehicle')}:v1`,
+    [user?.id, vehicle?.id],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setNow(Date.now()), 0);
     return () => clearTimeout(timer);
   }, []);
 
-  const vehicle = vehicles.find((item) => item.driverId === user?.id);
+  useEffect(() => {
+    let active = true;
+    setInspectionReady(false);
+    AsyncStorage.getItem(inspectionKey).then((raw) => {
+      if (!active) return;
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<InspectionState>;
+        const validIds = inspectionItems.map((item) => item.id);
+        setInspection({
+          checked: Array.isArray(parsed.checked) ? parsed.checked.filter((id): id is string => typeof id === 'string' && validIds.includes(id as typeof validIds[number])) : [],
+          completedAt: typeof parsed.completedAt === 'string' ? parsed.completedAt : null,
+        });
+      } else {
+        setInspection({ checked: [], completedAt: null });
+      }
+      setInspectionReady(true);
+    }).catch(() => {
+      if (active) setInspectionReady(true);
+    });
+    return () => { active = false; };
+  }, [inspectionKey]);
+
+  async function toggleInspectionItem(itemId: string) {
+    const checked = inspection.checked.includes(itemId)
+      ? inspection.checked.filter((id) => id !== itemId)
+      : [...inspection.checked, itemId];
+    const next: InspectionState = {
+      checked,
+      completedAt: checked.length === inspectionItems.length ? new Date().toISOString() : null,
+    };
+    setInspection(next);
+    try {
+      await AsyncStorage.setItem(inspectionKey, JSON.stringify(next));
+    } catch {
+      Alert.alert('Kaydedilemedi', 'Kontrol listesi bu cihazda saklanamadı. Yeniden deneyin.');
+    }
+  }
+
   const hasPersistedReport = Boolean(
     vehicle &&
     now > 0 &&
@@ -314,6 +370,63 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
             />
           </GlassCard>
         ) : null}
+
+        <SectionHeading
+          subtitle="Sefer öncesi güvenlik kontrolünü tamamlayın"
+          title="Dijital araç kontrolü"
+        />
+        <GlassCard padding={15} style={styles.inspectionCard}>
+          <View style={styles.inspectionHeader}>
+            <View style={styles.inspectionHeaderText}>
+              <Text style={styles.inspectionCount}>{inspection.checked.length}/{inspectionItems.length}</Text>
+              <Text style={styles.inspectionCaption}>Kontrol maddesi tamamlandı</Text>
+            </View>
+            <Pill
+              dot
+              label={inspection.checked.length === inspectionItems.length ? 'TAMAMLANDI' : 'KONTROL GEREKLİ'}
+              tone={inspection.checked.length === inspectionItems.length ? 'success' : 'warning'}
+            />
+          </View>
+          <ProgressBar height={7} tone={inspection.checked.length === inspectionItems.length ? 'success' : 'turquoise'} value={(inspection.checked.length / inspectionItems.length) * 100} />
+          {inspectionItems.map((item) => {
+            const checked = inspection.checked.includes(item.id);
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                disabled={!inspectionReady}
+                onPress={() => void toggleInspectionItem(item.id)}
+                style={styles.inspectionItem}
+              >
+                <View style={[styles.inspectionCheck, checked && styles.inspectionCheckActive]}>
+                  <Ionicons color={checked ? colors.background : colors.textMuted} name={checked ? 'checkmark' : item.icon} size={16} />
+                </View>
+                <View style={styles.inspectionItemText}>
+                  <Text style={styles.inspectionItemTitle}>{item.label}</Text>
+                  <Text style={styles.inspectionItemDetail}>{item.detail}</Text>
+                </View>
+                <Ionicons color={checked ? colors.success : colors.textFaint} name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={18} />
+              </Pressable>
+            );
+          })}
+          <Text style={styles.inspectionFootnote}>
+            {inspection.completedAt
+              ? `Bu cihazda tamamlanma: ${formatDateTime(inspection.completedAt)}`
+              : 'Bu kontrol listesi cihazda saklanır; henüz şirket sunucusuna veya resmi muayene kaydına gönderilmez.'}
+          </Text>
+          {inspection.checked.length === inspectionItems.length ? (
+            <GhostButton
+              icon="refresh-outline"
+              onPress={() => {
+                const reset = { checked: [], completedAt: null };
+                setInspection(reset);
+                void AsyncStorage.setItem(inspectionKey, JSON.stringify(reset));
+              }}
+              title="Yeni kontrol başlat"
+            />
+          ) : null}
+        </GlassCard>
 
         <SectionHeading
           action="Bildirimler"
@@ -697,4 +810,16 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 15,
   },
+  inspectionCard: { marginBottom: 16, gap: 10 },
+  inspectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  inspectionHeaderText: { gap: 2 },
+  inspectionCount: { color: colors.ice, fontSize: 23, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  inspectionCaption: { color: colors.textMuted, fontSize: 8 },
+  inspectionItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  inspectionCheck: { width: 32, height: 32, borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  inspectionCheckActive: { backgroundColor: colors.turquoise, borderColor: colors.turquoise },
+  inspectionItemText: { flex: 1, gap: 3 },
+  inspectionItemTitle: { color: colors.text, fontSize: 10, fontWeight: '800' },
+  inspectionItemDetail: { color: colors.textFaint, fontSize: 8, lineHeight: 12 },
+  inspectionFootnote: { color: colors.textFaint, fontSize: 8, lineHeight: 13 },
 });

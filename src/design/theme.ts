@@ -88,4 +88,4 @@ export const shadow = Platform.select({
 
 export const webShadow = Platform.OS === 'web' ? { boxShadow: '0 18px 50px rgba(0, 0, 0, 0.32)' } : {};
 
-export type TabKey = 'home' | 'trips' | 'alerts' | 'vehicle' | 'profile' | 'live' | 'fleet' | 'reports';
+export type TabKey = 'home' | 'trips' | 'alerts' | 'assistant' | 'vehicle' | 'profile' | 'live' | 'fleet' | 'reports';

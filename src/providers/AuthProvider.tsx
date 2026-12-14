@@ -22,6 +22,7 @@ import {
 } from '../data/seed';
 import { sha256 } from '../lib/utils';
 import { registerCompanyWithManager } from '../services/companies';
+import { DataModeGuard } from '../services/dataModeGuard';
 import { readJson, removeKey, storageKeys, writeJson } from '../services/storage';
 import type { Company, Role, SessionUser, UserRecord } from '../types';
 
@@ -149,6 +150,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [profileIssue, setProfileIssue] = useState<string | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
+
+  useEffect(() => {
+    DataModeGuard.setSessionContext({
+      uid: user?.id ?? null,
+      companyCode: user?.companyCode ?? null,
+      role: user?.role ?? null,
+      isDemoUser: Boolean(user?.id?.startsWith('usr_demo_')),
+      mode: user?.id?.startsWith('usr_demo_') ? 'demo' : user ? 'live' : 'demo',
+    });
+  }, [user]);
 
   useEffect(() => {
     let mounted = true;

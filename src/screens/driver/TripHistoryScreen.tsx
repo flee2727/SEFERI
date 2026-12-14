@@ -64,6 +64,9 @@ export function TripHistoryScreen() {
         `Mesafe: ${formatNumber(trip.distanceKm)} km • Süre: ${formatDuration(trip.durationSeconds)}\n` +
         `Yakıt: ${formatMoney(trip.fuelCost)} • Karbon: ${trip.carbonKg.toFixed(1)} kg\n` +
         `Sürüş skoru: ${trip.drivingScore}/100\n` +
+        `Teslim alan: ${trip.recipientName ?? 'Belirtilmedi'}\n` +
+        `Teslim GPS: ${trip.deliveryLatitude != null && trip.deliveryLongitude != null ? `${trip.deliveryLatitude.toFixed(5)}, ${trip.deliveryLongitude.toFixed(5)}` : 'Kaydedilmedi'}\n` +
+        `Teslim zamanı: ${trip.deliveryRecordedAt ? formatDateTime(trip.deliveryRecordedAt) : formatDateTime(trip.endTime)}\n` +
         `SHA-256 içerik özeti: ${trip.signature}`,
     }).catch(() => undefined);
   }
@@ -210,6 +213,16 @@ export function TripHistoryScreen() {
                     <Text style={styles.detailValue}>
                       {trip.coldChain && trip.minTemp != null ? `${trip.minTemp.toFixed(1)}°C – ${trip.maxTemp?.toFixed(1)}°C` : 'Uygulanmıyor'}
                     </Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Ionicons color={colors.textMuted} name="person-outline" size={14} />
+                    <Text style={styles.detailLabel}>Teslim alan</Text>
+                    <Text style={styles.detailValue}>{trip.recipientName ?? 'Belirtilmedi'}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Ionicons color={colors.textMuted} name="location-outline" size={14} />
+                    <Text style={styles.detailLabel}>Teslim GPS</Text>
+                    <Text style={styles.detailValue}>{trip.deliveryLatitude != null && trip.deliveryLongitude != null ? `${trip.deliveryLatitude.toFixed(5)}, ${trip.deliveryLongitude.toFixed(5)}` : 'Kaydedilmedi'}</Text>
                   </View>
                   <View style={styles.detailRow}>
                     <Ionicons color={colors.textMuted} name="lock-closed-outline" size={14} />

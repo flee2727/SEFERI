@@ -92,7 +92,7 @@ export function TripHistoryScreen() {
             <Text style={{ color: colors.warning, fontSize: 11, lineHeight: 17 }}>{tripSyncError}</Text>
             <Pressable
               accessibilityRole="button"
-              onPress={() => void retryFailedOfflineTrips()}
+              onPress={() => { void retryFailedOfflineTrips().catch(() => undefined); }}
               style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingVertical: 6 }}
             >
               <Ionicons color={colors.turquoise} name="refresh-outline" size={15} />

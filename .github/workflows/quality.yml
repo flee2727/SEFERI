@@ -2,9 +2,9 @@ name: SEFERI quality checks
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, main-project]
   push:
-    branches: [master]
+    branches: [master, main-project]
 
 permissions:
   contents: read

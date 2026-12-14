@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../../firebase";
+import { DataModeGuard } from "./dataModeGuard";
 import type { TripRecord } from "../types";
 
 export type TripData = {
@@ -108,6 +109,17 @@ export async function createCompanyTrip(trip: TripRecord, uid: string): Promise<
   ) {
     throw new Error("Sefer kullanıcı, şirket veya ölçüm bilgileriyle eşleşmiyor.");
   }
+
+  const session = DataModeGuard.getContext();
+  if (
+    !DataModeGuard.isLiveMode() ||
+    session.uid !== uid ||
+    session.role !== "driver" ||
+    session.companyCode !== trip.companyCode
+  ) {
+    throw new Error("[SEFERI_GUARD] Sefer kaydı yalnızca aynı şirkete bağlı doğrulanmış canlı sürücü oturumundan oluşturulabilir.");
+  }
+  DataModeGuard.assertSafeFirestoreWrite("trips", { companyCode: trip.companyCode });
 
   const tripRef = doc(db, "trips", trip.id);
   const vehicleRef = doc(db, "vehicles", trip.vehicleId);

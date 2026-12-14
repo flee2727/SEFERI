@@ -11,6 +11,7 @@ import {
 
 import { db } from "../../firebase";
 import { DataModeGuard } from "./dataModeGuard";
+import { registerOfflineTripSyncHandler } from "./offlineSyncQueue";
 import type { TripRecord } from "../types";
 
 export type TripData = {
@@ -230,3 +231,7 @@ export function watchCompanyTrips(
     (error) => onError(error),
   );
 }
+
+registerOfflineTripSyncHandler(async (trip, uid) => {
+  await createCompanyTrip(trip, uid);
+});

@@ -197,7 +197,9 @@ export async function flushOfflineTripQueue(): Promise<void> {
         if (!retryable || attempts >= MAX_RETRIES) {
           console.warn('[offline-sync] sefer kuyruğu yeniden deneme sınırına ulaştı:', item.id);
         }
+        await writeQueue(uid, companyCode, queue);
         if (!retryable) break;
+        continue;
       }
 
       await writeQueue(uid, companyCode, queue);

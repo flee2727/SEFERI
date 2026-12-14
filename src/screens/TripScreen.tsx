@@ -59,6 +59,7 @@ import { captureTripPhoto } from '../services/camera';
 import { estimateDrivingRoute, type RouteEstimate } from '../services/routePlanning';
 import { calculateDrivingScore, type DrivingEvent } from '../services/risk';
 import { requestTripLocationPermission, watchTripLocation } from '../services/location';
+import { DigitalDeliveryProofService, EmergencySosDispatcher } from '../services/juryInnovationSuite';
 import { startSensors, stopSensors, type SensorState } from '../services/sensors';
 import type { HealthState, MapMarker, TripEvent, TripRecord } from '../types';
 
@@ -773,6 +774,42 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     }
   }
 
+  function triggerEmergencySos() {
+    if (!user?.id || !user.companyCode || !myVehicle || !gpsReady) {
+      Alert.alert('GPS gerekli', 'SOS bildirimi için sürücü oturumu, atanmış araç ve doğrulanmış GPS konumu gerekli.');
+      return;
+    }
+    Alert.alert(
+      'Acil durum bildirimi',
+      'Filo yöneticisine mevcut GPS konumunuz ve araç bilgileriniz gönderilecek. Gerçek bir acil durumda yerel acil yardım hattını da arayın.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'SOS GÖNDER',
+          style: 'destructive',
+          onPress: () => {
+            void EmergencySosDispatcher.triggerSosIncident({
+              companyCode: user.companyCode,
+              vehicleId: myVehicle.id,
+              plate: myVehicle.plate,
+              driverId: user.id,
+              driverName: user.name,
+              incidentType: 'accident',
+              latitude: position.latitude,
+              longitude: position.longitude,
+              speedAtTriggerKmh: speed,
+              notes: 'Sürücü tarafından sefer ekranından gönderildi.',
+            }, sendNotification).then(() => {
+              Alert.alert('SOS bildirimi oluşturuldu', 'Bildirim filo bildirim merkezine eklendi. Push teslimatı cihaz/servis yapılandırmasına bağlıdır.');
+            }).catch((error) => {
+              Alert.alert('SOS gönderilemedi', error instanceof Error ? error.message : 'Bildirim oluşturulamadı.');
+            });
+          },
+        },
+      ],
+    );
+  }
+
   function notifyViolation() {
     sendNotification({
       kind: 'violation',
@@ -903,6 +940,28 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       await AsyncStorage.setItem(pendingTripStorageKey, JSON.stringify(trip));
       draftPersisted = true;
       await addTrip(trip);
+      if (trip.deliveryLatitude !== undefined && trip.deliveryLongitude !== undefined && trip.signature) {
+        try {
+          const proof = DigitalDeliveryProofService.createDeliveryProof({
+            tripId: trip.id,
+            companyCode: trip.companyCode,
+            plate: trip.plate,
+            driverName: trip.driverName,
+            receiverFullName: trip.recipientName ?? 'Alıcı belirtilmedi',
+            deliveryLatitude: trip.deliveryLatitude,
+            deliveryLongitude: trip.deliveryLongitude,
+            deliveredAtIso: trip.deliveryRecordedAt,
+            signature: trip.signature,
+            sealVerified: trip.trailerSealed,
+          });
+          Alert.alert(
+            'GPS + imza teslimat kanıtı hazır',
+            `Doğrulama kodu: ${proof.verificationHash}\nTarih: ${new Date(proof.deliveredAtIso).toLocaleString('tr-TR')}\nKonum: ${proof.deliveryLatitude.toFixed(5)}, ${proof.deliveryLongitude.toFixed(5)}\n\nBu kod mevcut sefer imzası ve GPS verilerinin görüntüleme özetidir; bağımsız hukuki e-İrsaliye doğrulaması değildir.`,
+          );
+        } catch (proofError) {
+          console.warn('[delivery-proof] kanıt özeti oluşturulamadı', proofError);
+        }
+      }
       setSavedTrip(trip);
       void AsyncStorage.removeItem(pendingTripStorageKey).catch((storageError) => {
         console.warn('[trip] tamamlanan taslak yerel depodan temizlenemedi', storageError);
@@ -1430,6 +1489,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               </Pressable>
             </View> : <Text style={styles.fuelMeta}>Doğrulanmış yakıt istasyonu verisi yok.</Text>}
             <View style={styles.opsActions}>
+              <GhostButton icon="alert-circle-outline" onPress={triggerEmergencySos} title="ACİL SOS" tone="danger" />
               <GhostButton icon="warning-outline" onPress={notifyViolation} title="İhlal bildir" tone="danger" />
               <GhostButton
                 icon={health.onBreak ? 'play-outline' : 'cafe-outline'}

@@ -138,7 +138,6 @@ export async function getOfflineTripQueueSummary(): Promise<OfflineTripQueueSumm
 
 export function setOnline(value: boolean) {
   online = value;
-  if (online) void flushOfflineTripQueue();
 }
 
 export async function retryFailedOfflineTrips() {

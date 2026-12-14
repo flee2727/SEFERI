@@ -235,7 +235,7 @@ export function ReportsScreen() {
               <Text style={styles.scoreHint}>{esgImpact.equivalentTreesPlanted} ağaç-yıl eşdeğeri</Text>
             </View>
           </View>
-          <Text style={styles.scope}>Bu değerler 34 L/100 km varsayımsal referansa göre tahmindir; doğrulanmış yakıt tasarrufu veya emisyon ölçümü değildir.</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 10, lineHeight: 15 }}>Bu değerler 34 L/100 km varsayımsal referansa göre tahmindir; doğrulanmış yakıt tasarrufu veya emisyon ölçümü değildir.</Text>
         </GlassCard>
 
         <GlassCard padding={17} style={styles.scoreCard}>

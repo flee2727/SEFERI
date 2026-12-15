@@ -1,4 +1,4 @@
-name: SEFERI Android APK
+name: SEFERI APK Uretici
 
 on:
   workflow_dispatch:
@@ -16,17 +16,17 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Install JavaScript dependencies
+      - name: Bagimliliklari Yukle
         run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
-      - name: Generate Android native project
+      - name: Android Projesi Olustur
         run: npx expo prebuild --platform android --clean --no-install
-      - name: Generate Release Keystore & Build APK
+      - name: Imza Anahtari Olustur ve APK Derle
         run: |
           keytool -genkeypair -v -storetype PKCS12 -keystore android/app/seferi-release.keystore -alias seferi -keyalg RSA -keysize 2048 -validity 10000 -storepass seferi123 -keypass seferi123 -dname "CN=SEFERI, OU=Fleet, O=SEFERI, L=Gaziantep, S=TR, C=TR"
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$(pwd)/app/seferi-release.keystore -Pandroid.injected.signing.store.password=seferi123 -Pandroid.injected.signing.key.alias=seferi -Pandroid.injected.signing.key.password=seferi123
-      - name: Upload APK artifact
+      - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:
           name: SEFERI-APK

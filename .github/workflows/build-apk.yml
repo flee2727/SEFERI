@@ -18,9 +18,13 @@ jobs:
           java-version: '17'
       - name: Bagimliliklari Yukle
         run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
-      - name: Android Projesi Olustur
-        run: npx expo prebuild --platform android --clean --no-install
-      - name: JS Bundle ve Standalone APK Derle
+      - name: Android Projesi Olustur (Safe Mode)
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx expo prebuild --platform android --clean --no-install
+          sed -i 's/newArchEnabled=true/newArchEnabled=false/g' android/gradle.properties || true
+      - name: JS Bundle ve APK Derle
         run: |
           mkdir -p android/app/src/main/assets
           npx expo export:embed --platform android --entry-file node_modules/expo-router/entry.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res --dev false
@@ -30,6 +34,6 @@ jobs:
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: SEFERI-APK
+          name: SEFERI-SAFE-APK
           path: android/app/build/outputs/apk/debug/*.apk
           

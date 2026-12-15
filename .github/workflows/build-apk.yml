@@ -6,18 +6,23 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
+          cache: 'npm'
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
-      - run: npm install
-      - run: npx expo prebuild --platform android --clean
-      - run: cd android && chmod +x gradlew && ./gradlew assembleRelease
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Hızlı Bağımlılık Kurulumu
+        run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Android Klasörü Oluştur
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Release APK Derle
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: SEFERI-APK

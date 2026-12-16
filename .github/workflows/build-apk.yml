@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - diagnostic/full-app-emulator-launch
+      - diagnostic/emulator-boot-retry-node24
   workflow_dispatch:
 
 jobs:

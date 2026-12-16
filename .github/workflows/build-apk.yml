@@ -1,11 +1,15 @@
-name: SEFERI APK Uretici
+name: SEFERI Full App Android Launch Test
 
 on:
+  push:
+    branches:
+      - diagnostic/full-app-emulator-launch
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-launch:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,16 +31,53 @@ jobs:
           if ! grep -q "com.google.android.geo.API_KEY" android/app/src/main/AndroidManifest.xml; then
             sed -i 's/<\/application>/<meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSySEFERI_PLACEHOLDER_KEY"\/>\n  <\/application>/' android/app/src/main/AndroidManifest.xml
           fi
-      - name: JS Bundle ve APK Derle
+      - name: Tam Uygulamayi Bundle Et ve APK Derle
         run: |
           mkdir -p android/app/src/main/assets
           npx expo export:embed --platform android --entry-file node_modules/expo-router/entry.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res --dev false
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-      - name: APK Dosyasini Yukle
+      - name: Tam Uygulamayi Android Emülatöründe Aç ve Çökme Kaydını Al
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -eu
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am force-stop com.seferi.fleet || true
+            adb shell monkey -p com.seferi.fleet 1
+            sleep 25
+            adb logcat -d -v threadtime > startup-logcat.txt
+            if ! adb shell pidof com.seferi.fleet >/dev/null; then
+              echo "SEFERI_PROCESS_NOT_RUNNING" | tee startup-result.txt
+              grep -E -i "FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|UnsatisfiedLinkError|SoLoader|TurboModule|SIGABRT|SIGSEGV" startup-logcat.txt | tail -n 250 || true
+              exit 1
+            fi
+            if grep -E -i "FATAL EXCEPTION|UnsatisfiedLinkError|SIGABRT|SIGSEGV" startup-logcat.txt; then
+              echo "FATAL_STARTUP_ERROR_FOUND" | tee startup-result.txt
+              exit 1
+            fi
+            echo "PROCESS_ALIVE_AFTER_25_SECONDS" | tee startup-result.txt
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" >> startup-result.txt || true
+      - name: Cokme Kayitlarini Yukle
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SEFERI-WORKING-APK
+          name: SEFERI-FULL-APP-STARTUP-LOGS
+          path: |
+            startup-logcat.txt
+            startup-result.txt
+          if-no-files-found: warn
+      - name: Tam Uygulama APK Dosyasini Yukle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SEFERI-FULL-APP-EMULATOR-TEST
           path: android/app/build/outputs/apk/debug/*.apk
-          
+          if-no-files-found: warn

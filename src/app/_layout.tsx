@@ -9,7 +9,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '../design/theme';
 import { AuthProvider } from '../providers/AuthProvider';
 import { FleetProvider } from '../providers/FleetProvider';
-import { PushProvider } from '../providers/PushProvider';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -72,9 +71,7 @@ export default function RootLayout() {
           <View style={styles.root}>
             <AuthProvider>
               <FleetProvider>
-                <PushProvider>
-                  <Slot />
-                </PushProvider>
+                <Slot />
               </FleetProvider>
             </AuthProvider>
           </View>

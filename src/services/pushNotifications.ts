@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import {
@@ -38,22 +39,22 @@ const CHANNELS = [
   {
     id: DEFAULT_CHANNEL,
     name: "Operasyon bildirimleri",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   },
   {
     id: "fleet-violations",
     name: "İhlal ve güvenlik",
-    importance: Notifications.AndroidImportance.MAX,
+    importance: AndroidImportance.MAX,
   },
   {
     id: "fleet-coldchain",
     name: "Soğuk zincir uyarıları",
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
   },
   {
     id: "fleet-maintenance",
     name: "Bakım ve doküman",
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   },
 ];
 
@@ -121,7 +122,7 @@ async function setupChannels() {
       Notifications.setNotificationChannelAsync(channel.id, {
         name: channel.name,
         importance: channel.importance,
-        vibrationPattern: channel.importance === Notifications.AndroidImportance.MAX ? [0, 250, 250, 250] : undefined,
+        vibrationPattern: channel.importance === AndroidImportance.MAX ? [0, 250, 250, 250] : undefined,
         lightColor: "#35E0E8",
       }),
     ),
@@ -131,13 +132,13 @@ async function setupChannels() {
 async function ensurePermission() {
   const current = await Notifications.getPermissionsAsync();
   const alreadyGranted =
-    current.granted || current.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+    current.granted || current.ios?.status === IosAuthorizationStatus.PROVISIONAL;
   if (alreadyGranted) return true;
 
   const next = await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowBadge: true, allowSound: true },
   });
-  return next.granted || next.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  return next.granted || next.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
 function getProjectId() {

@@ -25,12 +25,7 @@ export function MaintenanceScreen() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user?.companyCode || user.role !== 'manager') {
-      setRecords([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!user?.companyCode || user.role !== 'manager') return;
     return watchCompanyMaintenance(
       user.companyCode,
       (items) => { setRecords(items); setError(null); setLoading(false); },

@@ -6,6 +6,7 @@ import { GlassCard, PageScroll, ScreenBackground, ScreenHeader, SectionHeading }
 import { colors } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
+import { askSeferiAssistant } from '../services/aiAssistant';
 
 export function RouteAssistantScreen() {
   const { user } = useAuth();
@@ -14,6 +15,21 @@ export function RouteAssistantScreen() {
   const assignment = assignments.find((item) => item.driverId === user?.id && item.status === 'assigned');
   const [origin, setOrigin] = useState(assignment?.routeFrom ?? '');
   const [destination, setDestination] = useState(assignment?.routeTo ?? '');
+  const [question, setQuestion] = useState('');
+  const [assistantAnswer, setAssistantAnswer] = useState('');
+  const [asking, setAsking] = useState(false);
+
+  async function askAssistant() {
+    if (asking || !question.trim()) return;
+    setAsking(true);
+    setAssistantAnswer('');
+    try {
+      setAssistantAnswer(await askSeferiAssistant(question));
+      setQuestion('');
+    } catch (error) {
+      Alert.alert('Yapay zekâ asistanı', error instanceof Error ? error.message : 'Asistan kullanılamıyor.');
+    } finally { setAsking(false); }
+  }
 
   async function openNavigation() {
     const from = origin.trim();
@@ -57,6 +73,18 @@ export function RouteAssistantScreen() {
           </Pressable>
         </GlassCard>
 
+        <SectionHeading title="SEFERÎ yapay zekâ" subtitle="Güvenli sunucu bağlantısıyla çalışacak." />
+        <GlassCard padding={15} style={styles.card}>
+          <Text style={styles.cardSub}>Sefer, araç ve bakım sorularını yalnızca hesabının erişebildiği verilerle yanıtlamak üzere tasarlandı. API anahtarı uygulamaya gömülmez.</Text>
+          <TextInput value={question} onChangeText={setQuestion} multiline placeholder="Örn. Bir sonraki bakım tarihim ne zaman?" placeholderTextColor={colors.textFaint} style={[styles.input, { minHeight: 72, textAlignVertical: 'top', paddingTop: 11 }]} />
+          <Pressable disabled={asking || !question.trim()} onPress={() => void askAssistant()} style={[styles.action, (asking || !question.trim()) && { opacity: 0.45 }]}>
+            <Ionicons name="sparkles-outline" size={17} color={colors.backgroundDeep} />
+            <Text style={styles.actionText}>{asking ? 'Yanıt hazırlanıyor…' : 'Asistana sor'}</Text>
+          </Pressable>
+          {assistantAnswer ? <Text style={styles.answerText}>{assistantAnswer}</Text> : null}
+          <Text style={styles.cardSub}>Sunucu adresi yapılandırılmadıysa istek gönderilmez.</Text>
+        </GlassCard>
+
         <SectionHeading title="Araç bilgisi" subtitle="SEFERÎ filo kaydından alınır." />
         <GlassCard padding={15} style={styles.card}>
           {vehicle ? (
@@ -89,6 +117,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 44, borderRadius: 11, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, color: colors.text, fontSize: 11, backgroundColor: 'rgba(1,10,16,0.4)' },
   action: { minHeight: 44, borderRadius: 12, backgroundColor: colors.turquoise, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
   actionText: { color: colors.backgroundDeep, fontSize: 10, fontWeight: '900' },
+  answerText: { color: colors.text, fontSize: 10, lineHeight: 17, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceLight },
   vehiclePlate: { color: colors.text, fontSize: 15, fontWeight: '900' },
   assignmentText: { color: colors.turquoise, fontSize: 9, fontWeight: '700', marginTop: 6 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginBottom: 24 },

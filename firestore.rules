@@ -358,6 +358,40 @@ service cloud.firestore {
       allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
     }
 
+    match /fuelEntries/{entryId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser() && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager' || resource.data.recordedBy == request.auth.uid));
+      allow create: if isSystemAdmin()
+        || (isActiveUser()
+          && request.resource.data.keys().hasAll([
+            'companyCode', 'vehicleId', 'vehiclePlate', 'litres', 'unitPrice',
+            'totalCost', 'odometerKm', 'filledAt', 'recordedBy', 'recordedByName', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'companyCode', 'vehicleId', 'vehiclePlate', 'litres', 'unitPrice',
+            'totalCost', 'odometerKm', 'filledAt', 'recordedBy', 'recordedByName', 'createdAt'
+          ])
+          && request.resource.data.companyCode == profile(request.auth.uid).companyCode
+          && request.resource.data.vehicleId is string
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == profile(request.auth.uid).companyCode
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && (profile(request.auth.uid).role == 'manager'
+            || (isActiveDriver()
+              && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.driverId == request.auth.uid))
+          && request.resource.data.litres is number && request.resource.data.litres > 0 && request.resource.data.litres <= 2000
+          && request.resource.data.unitPrice is number && request.resource.data.unitPrice > 0 && request.resource.data.unitPrice <= 1000
+          && request.resource.data.totalCost is number
+          && request.resource.data.totalCost == request.resource.data.litres * request.resource.data.unitPrice
+          && request.resource.data.odometerKm is number && request.resource.data.odometerKm >= 0 && request.resource.data.odometerKm <= 10000000
+          && request.resource.data.filledAt is string && request.resource.data.filledAt.size() <= 40
+          && request.resource.data.recordedBy == request.auth.uid
+          && request.resource.data.recordedByName is string && request.resource.data.recordedByName.size() >= 2 && request.resource.data.recordedByName.size() <= 100
+          && request.resource.data.createdAt == request.time);
+      allow update, delete: if isSystemAdmin();
+    }
+
     match /trips/{tripId} {
       allow read: if isSystemAdmin()
         || (isActiveUser()

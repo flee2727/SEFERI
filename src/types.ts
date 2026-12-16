@@ -215,3 +215,21 @@ export type FuelEntry = {
   recordedByName: string;
   createdAt: string;
 };
+
+
+export type CompanyDocumentCategory = 'vehicle' | 'driver' | 'trip' | 'delivery' | 'company';
+
+export type CompanyDocument = {
+  id: string;
+  companyCode: string;
+  category: CompanyDocumentCategory;
+  title: string;
+  fileName: string;
+  storagePath: string;
+  contentType: string;
+  sizeBytes: number;
+  sharedWithDrivers: boolean;
+  uploadedBy: string;
+  createdAt: string;
+  status: 'pending' | 'available';
+};

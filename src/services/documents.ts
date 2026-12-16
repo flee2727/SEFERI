@@ -86,3 +86,10 @@ export async function uploadCompanyDocument(input: {
     throw error;
   }
 }
+
+export async function getCompanyDocumentUrl(storagePath: string) {
+  if (!storagePath.startsWith('companies/') || storagePath.includes('..')) {
+    throw new Error('Belge yolu geçersiz.');
+  }
+  return getDownloadURL(ref(storage, storagePath));
+}

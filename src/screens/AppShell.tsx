@@ -11,6 +11,7 @@ import { AlertsScreen } from './AlertsScreen';
 import { RouteAssistantScreen } from './RouteAssistantScreen';
 import { AuthScreen } from './AuthScreen';
 import { DriverHomeScreen } from './driver/DriverHomeScreen';
+import { DocumentsScreen } from './DocumentsScreen';
 import { TripHistoryScreen } from './driver/TripHistoryScreen';
 import { FleetScreen } from './FleetScreen';
 import { LiveMonitorScreen } from './LiveMonitorScreen';
@@ -35,6 +36,7 @@ const managerTabs: TabItem[] = [
   { key: 'alerts', label: 'Bildirim', icon: 'notifications-outline', activeIcon: 'notifications' },
   { key: 'reports', label: 'Raporlar', icon: 'bar-chart-outline', activeIcon: 'bar-chart' },
   { key: 'maintenance', label: 'Bakım', icon: 'construct-outline', activeIcon: 'construct' },
+  { key: 'documents', label: 'Evrak', icon: 'documents-outline', activeIcon: 'documents' },
   { key: 'profile', label: 'Profil', icon: 'person-outline', activeIcon: 'person' },
 ];
 
@@ -166,6 +168,8 @@ export function AppShell() {
           return <ReportsScreen />;
         case 'maintenance':
           return <MaintenanceScreen />;
+        case 'documents':
+          return <DocumentsScreen />;
         case 'profile':
           return <ProfileScreen />;
         case 'live':

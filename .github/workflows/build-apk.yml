@@ -44,11 +44,11 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2 3; do
-  ./gradlew assembleDebug --no-daemon --refresh-dependencies --no-configure-on-demand && exit 0
-  echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
-  sleep 15
-done
-exit 1
+            ./gradlew assembleDebug --no-daemon --refresh-dependencies --no-configure-on-demand && exit 0
+            echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
+            sleep 15
+          done
+          exit 1
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:

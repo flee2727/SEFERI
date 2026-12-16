@@ -398,6 +398,40 @@ service cloud.firestore {
       allow update, delete: if isSystemAdmin();
     }
 
+    match /companyDocuments/{documentId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser()
+          && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager'
+            || (resource.data.sharedWithDrivers == true && resource.data.status == 'available')));
+      allow create: if isManagerFor(request.resource.data.companyCode)
+        && request.resource.data.keys().hasAll([
+          'companyCode', 'category', 'title', 'fileName', 'storagePath',
+          'contentType', 'sizeBytes', 'sharedWithDrivers', 'uploadedBy', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'companyCode', 'category', 'title', 'fileName', 'storagePath',
+          'contentType', 'sizeBytes', 'sharedWithDrivers', 'uploadedBy', 'status', 'createdAt'
+        ])
+        && request.resource.data.category in ['vehicle', 'driver', 'trip', 'delivery', 'company']
+        && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 120
+        && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 120
+        && request.resource.data.storagePath is string
+        && request.resource.data.storagePath.matches('companies/' + request.resource.data.companyCode + '/documents/' + documentId + '/.*')
+        && request.resource.data.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && request.resource.data.sizeBytes is number && request.resource.data.sizeBytes > 0 && request.resource.data.sizeBytes <= 10485760
+        && request.resource.data.sharedWithDrivers is bool
+        && request.resource.data.uploadedBy == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isManagerFor(resource.data.companyCode)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sharedWithDrivers'])
+        && request.resource.data.companyCode == resource.data.companyCode
+        && request.resource.data.uploadedBy == resource.data.uploadedBy
+        && request.resource.data.status in ['pending', 'available'];
+      allow delete: if isSystemAdmin();
+    }
+
     match /trips/{tripId} {
       allow read: if isSystemAdmin()
         || (isActiveUser()

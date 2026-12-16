@@ -98,7 +98,7 @@ export function ReportsScreen() {
         const entry: FuelEntry = {
           ...input,
           id: `demo-fuel-${Date.now()}`,
-          totalCost: Math.round(litres * unitPrice * 100) / 100,
+          totalCost: litres * unitPrice,
           createdAt: new Date().toISOString(),
         };
         setFuelEntries((current) => [entry, ...current]);

@@ -60,7 +60,7 @@ export async function createCompanyFuelEntry(input: Omit<FuelEntry, 'id' | 'crea
       !input.filledAt || input.recordedByName.trim().length < 2) {
     throw new Error('Yakıt kaydı alanlarını kontrol edin.');
   }
-  const totalCost = Math.round(litres * unitPrice * 100) / 100;
+  const totalCost = litres * unitPrice;
   const ref = await addDoc(collection(db, 'fuelEntries'), {
     ...input, litres, unitPrice, odometerKm, totalCost,
     recordedByName: input.recordedByName.trim().slice(0, 100),

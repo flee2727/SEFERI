@@ -310,6 +310,54 @@ service cloud.firestore {
       allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
     }
 
+    match /maintenanceRecords/{recordId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser()
+          && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager'
+            || resource.data.reportedBy == request.auth.uid
+            || (exists(/databases/$(database)/documents/vehicles/$(resource.data.vehicleId))
+              && get(/databases/$(database)/documents/vehicles/$(resource.data.vehicleId)).data.driverId == request.auth.uid)));
+      allow create: if isSystemAdmin()
+        || (isManagerFor(request.resource.data.companyCode)
+          && request.resource.data.keys().hasAll(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'notes', 'status', 'dueDate', 'dueOdometerKm', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == request.resource.data.companyCode
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && request.resource.data.category in ['engine', 'brakes', 'tires', 'electrical', 'cooling', 'inspection', 'other']
+          && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 120
+          && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
+          && request.resource.data.status in ['scheduled', 'in_progress', 'completed', 'cancelled']
+          && request.resource.data.reportedBy is string && request.resource.data.reportedByName is string
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time)
+        || (isActiveDriver()
+          && request.resource.data.companyCode == profile(request.auth.uid).companyCode
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == profile(request.auth.uid).companyCode
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.driverId == request.auth.uid
+          && request.resource.data.keys().hasAll(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'notes', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && request.resource.data.category in ['engine', 'brakes', 'tires', 'electrical', 'cooling', 'inspection', 'other']
+          && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 120
+          && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
+          && request.resource.data.status == 'reported'
+          && request.resource.data.reportedBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time));
+      allow update: if isSystemAdmin()
+        || (isManagerFor(resource.data.companyCode)
+          && request.resource.data.companyCode == resource.data.companyCode
+          && request.resource.data.vehicleId == resource.data.vehicleId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'dueDate', 'dueOdometerKm', 'completionNotes', 'completedAt', 'updatedAt'])
+          && request.resource.data.status in ['reported', 'scheduled', 'in_progress', 'completed', 'cancelled']);
+      allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
+    }
+
     match /trips/{tripId} {
       allow read: if isSystemAdmin()
         || (isActiveUser()

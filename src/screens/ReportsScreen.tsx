@@ -69,6 +69,14 @@ export function ReportsScreen() {
   }), [fuelEntries, period]);
   const recordedFuelLitres = filteredFuelEntries.reduce((sum, entry) => sum + entry.litres, 0);
   const recordedFuelCost = filteredFuelEntries.reduce((sum, entry) => sum + entry.totalCost, 0);
+  const recordedFuelByVehicle = useMemo(() => {
+    const totals = new Map<string, { plate: string; litres: number; cost: number; fills: number; latestOdometer: number }>();
+    filteredFuelEntries.forEach((entry) => {
+      const current = totals.get(entry.vehicleId) ?? { plate: entry.vehiclePlate, litres: 0, cost: 0, fills: 0, latestOdometer: 0 };
+      totals.set(entry.vehicleId, { plate: entry.vehiclePlate, litres: current.litres + entry.litres, cost: current.cost + entry.totalCost, fills: current.fills + 1, latestOdometer: Math.max(current.latestOdometer, entry.odometerKm) });
+    });
+    return [...totals.values()].sort((left, right) => right.cost - left.cost);
+  }, [filteredFuelEntries]);
 
   async function saveFuelEntry() {
     const vehicle = vehicles.find((item) => item.id === selectedVehicleId);
@@ -189,7 +197,8 @@ export function ReportsScreen() {
         `Toplam mesafe: ${formatNumber(totalKm)} km\n` +
         `Yakıt: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
         `Karbon: ${formatNumber(totalCarbon, 1)} kg CO₂\n` +
-        `Km başına: ${formatMoney(costPerKm)}\n` +
+        `Km başına (sefer tahmini): ${formatMoney(costPerKm)}\n` +
+        `Gerçek dolum harcaması: ${formatMoney(recordedFuelCost)} • ${formatNumber(recordedFuelLitres, 1)} L\n` +
         `Ortalama sürüş skoru: ${averageScore}/100\n\n` +
         `Sürücü performansı:\n` +
         driverStats.map((driver) => `• ${driver.name}: ${driver.score}/100 • ${formatNumber(driver.km)} km • ${formatMoney(driver.cost)}`).join('\n'),
@@ -338,6 +347,23 @@ export function ReportsScreen() {
             <Text style={styles.scoreLegendText}>Hedef 85+</Text>
           </View>
         </GlassCard>
+
+        {recordedFuelByVehicle.length > 0 ? (
+          <>
+            <SectionHeading subtitle="Fişlerden hesaplanan gerçek dolum maliyeti" title="Araç bazında gerçek yakıt" />
+            <GlassCard padding={15} style={styles.vehicleCostCard}>
+              {recordedFuelByVehicle.map((item) => (
+                <View key={item.plate} style={styles.fuelHistoryRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fuelHistoryPlate}>{item.plate}</Text>
+                    <Text style={styles.fuelHint}>{item.fills} dolum • {formatNumber(item.litres, 1)} L • son sayaç {formatNumber(item.latestOdometer)} km</Text>
+                  </View>
+                  <Text style={styles.fuelHistoryCost}>{formatMoney(item.cost)}</Text>
+                </View>
+              ))}
+            </GlassCard>
+          </>
+        ) : null}
 
         <SectionHeading
           subtitle="Son seferlerin mesafe dağılımı"

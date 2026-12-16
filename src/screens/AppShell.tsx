@@ -8,6 +8,7 @@ import type { TabKey } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import { AlertsScreen } from './AlertsScreen';
+import { RouteAssistantScreen } from './RouteAssistantScreen';
 import { AuthScreen } from './AuthScreen';
 import { DriverHomeScreen } from './driver/DriverHomeScreen';
 import { TripHistoryScreen } from './driver/TripHistoryScreen';
@@ -22,6 +23,7 @@ import { VehicleScreen } from './VehicleScreen';
 const driverTabs: TabItem[] = [
   { key: 'home', label: 'Ana Sayfa', icon: 'home-outline', activeIcon: 'home' },
   { key: 'trips', label: 'Seferler', icon: 'navigate-outline', activeIcon: 'navigate' },
+  { key: 'assistant', label: 'Asistan', icon: 'compass-outline', activeIcon: 'compass' },
   { key: 'alerts', label: 'Bildirim', icon: 'notifications-outline', activeIcon: 'notifications' },
   { key: 'vehicle', label: 'Aracım', icon: 'bus-outline', activeIcon: 'bus' },
   { key: 'profile', label: 'Profil', icon: 'person-outline', activeIcon: 'person' },
@@ -175,6 +177,8 @@ export function AppShell() {
     switch (activeTab) {
       case 'trips':
         return <TripHistoryScreen />;
+      case 'assistant':
+        return <RouteAssistantScreen />;
       case 'alerts':
         return <AlertsScreen />;
       case 'vehicle':

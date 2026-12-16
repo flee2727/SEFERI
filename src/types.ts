@@ -199,3 +199,19 @@ export type MaintenanceRecord = {
   completedAt?: string;
   completionNotes?: string;
 };
+
+
+export type FuelEntry = {
+  id: string;
+  companyCode: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  litres: number;
+  unitPrice: number;
+  totalCost: number;
+  odometerKm: number;
+  filledAt: string;
+  recordedBy: string;
+  recordedByName: string;
+  createdAt: string;
+};

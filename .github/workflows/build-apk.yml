@@ -1,6 +1,8 @@
 name: SEFERI APK Uretici
 
 on:
+  push:
+    branches: [diagnostic/full-quality-audit]
   pull_request:
     branches: [master]
   workflow_dispatch:

@@ -5,6 +5,8 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
+  doc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -94,4 +96,41 @@ export async function reportVehicleIssue(input: {
     updatedAt: serverTimestamp(),
   });
   return record.id;
+}
+
+
+export function watchCompanyMaintenance(
+  companyCode: string,
+  onRecords: (records: MaintenanceRecord[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, 'maintenanceRecords'),
+      where('companyCode', '==', companyCode),
+      orderBy('createdAt', 'desc'),
+    ),
+    (snapshot) => {
+      onRecords(snapshot.docs
+        .map((item) => mapMaintenanceRecord(item.id, item.data()))
+        .filter((item): item is MaintenanceRecord => item !== null));
+    },
+    onError,
+  );
+}
+
+export async function updateMaintenanceStatus(
+  recordId: string,
+  status: MaintenanceStatus,
+  completionNotes?: string,
+) {
+  if (!recordId) throw new Error('Bakım kaydı bulunamadı.');
+  const notes = completionNotes?.trim();
+  if (notes && notes.length > 1500) throw new Error('Tamamlama notu en fazla 1500 karakter olabilir.');
+  await updateDoc(doc(db, 'maintenanceRecords', recordId), {
+    status,
+    ...(status === 'completed' ? { completedAt: new Date().toISOString() } : {}),
+    ...(notes ? { completionNotes: notes } : {}),
+    updatedAt: serverTimestamp(),
+  });
 }

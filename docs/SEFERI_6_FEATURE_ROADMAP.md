@@ -68,3 +68,14 @@ Production branch: `master` (must remain untouched until explicit approval)
 - Keep demo data isolated from real Firebase data.
 - Work on this diagnostic branch; do not merge into `master` without explicit approval.
 - A successful APK build is not proof of real-device, Firebase, route-provider or AI functionality.
+
+## Current implementation status (2026-12-16)
+
+- **Maintenance — initial workflow implemented:** driver issue reports, company maintenance list, manager status transitions, company-scoped Firestore rules, and stricter field validation. Reminder scheduling and full maintenance cost/provider history remain open.
+- **Fuel and costs — initial reporting flow implemented:** separate company fuel entries, vehicle/litre/unit-price/odometer fields, period totals, per-vehicle actual cost breakdown, and report sharing. Receipt attachments, driver-side entry UI, fuel-efficiency trends across odometer readings, and emulator tests remain open. Sefer estimates remain separate from actual fuel receipts.
+- **Company dashboard — initial KPI extension implemented:** live monitor now summarizes fleet vehicles, assigned trips, upcoming maintenance/document deadlines and trip count. More trend/exception drilldowns remain open.
+- **Digital documents — secure foundation and read screen implemented:** metadata service, upload service, separate Storage path/rules, company/role access and document viewer. The device file-picker/upload UI is not yet integrated; emulator permission tests are required before release.
+- **Smart route assistant — first usable navigation flow implemented:** assigned route prefill and Google Maps handoff. Live route alternatives, traffic provider integration and verified rest/fuel-stop suggestions remain open; SEFERÎ does not claim to supply live traffic.
+- **AI assistant — secure client boundary started:** Firebase ID token is sent to a configurable server proxy; no model secret is included in the APK. The server endpoint, token verification, company/driver data scoping, rate limiting and model integration are not deployed, so AI responses are not active yet.
+
+Latest branch changes do not yet have a CI run attached. Do not interpret the earlier successful APK run as validation of these new changes.

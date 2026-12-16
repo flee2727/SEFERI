@@ -195,7 +195,7 @@ export function ReportsScreen() {
         `${user?.companyName ?? ''} • ${periodLabels[period]}\n\n` +
         `Sefer sayısı: ${filtered.length}\n` +
         `Toplam mesafe: ${formatNumber(totalKm)} km\n` +
-        `Yakıt: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
+        `Sefer yakıt tahmini: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
         `Karbon: ${formatNumber(totalCarbon, 1)} kg CO₂\n` +
         `Km başına (sefer tahmini): ${formatMoney(costPerKm)}\n` +
         `Gerçek dolum harcaması: ${formatMoney(recordedFuelCost)} • ${formatNumber(recordedFuelLitres, 1)} L\n` +
@@ -250,16 +250,16 @@ export function ReportsScreen() {
           <MetricTile
             footer={`${formatNumber(totalFuel, 1)} L motorin`}
             icon="cash-outline"
-            label="YAKIT MALİYETİ"
+            label="SEFER TAHMİNİ"
             tone="turquoise"
             value={formatMoney(totalCost, true)}
           />
         </View>
         <View style={styles.metricRow}>
           <MetricTile
-            footer="Km başına maliyet"
+            footer="Sefer tahmini • km başına"
             icon="speedometer-outline"
-            label="BİRİM MALİYET"
+            label="TAHMİNİ TL/KM"
             tone="warning"
             value={formatMoney(costPerKm)}
           />

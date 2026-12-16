@@ -2,61 +2,65 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    function signedIn() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function profile() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
     }
-
-    function userProfile() {
-      return firestore.get(
-        /databases/(default)/documents/users/$(request.auth.uid)
-      ).data;
+    function activeCompanyUser(companyCode) {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && profile().accountStatus == 'active'
+        && profile().companyCode == companyCode
+        && profile().role in ['driver', 'manager'];
     }
-
-    function tripPath(tripId) {
-      return /databases/(default)/documents/trips/$(tripId);
-    }
-
     function isSystemAdmin() {
       return signedIn()
         && request.auth.token.email_verified == true
-        && firestore.get(
-          /databases/(default)/documents/users/$(request.auth.uid)
-        ).data.accountStatus == 'active'
-        && firestore.get(
-          /databases/(default)/documents/users/$(request.auth.uid)
-        ).data.systemRole == 'admin';
+        && profile().accountStatus == 'active'
+        && profile().systemRole == 'admin';
     }
-
-    function isActiveCompanyUser(companyCode) {
-      return signedIn()
-        && request.auth.token.email_verified == true
-        && userProfile().accountStatus == 'active'
-        && userProfile().companyCode == companyCode
-        && userProfile().role in ['driver', 'manager'];
+    function documentPath(documentId) {
+      return /databases/(default)/documents/companyDocuments/$(documentId);
     }
-
+    match /companies/{companyCode}/documents/{documentId}/{fileName} {
+      allow read: if isSystemAdmin()
+        || (activeCompanyUser(companyCode)
+          && firestore.exists(documentPath(documentId))
+          && firestore.get(documentPath(documentId)).data.companyCode == companyCode
+          && firestore.get(documentPath(documentId)).data.status == 'available'
+          && (profile().role == 'manager'
+            || firestore.get(documentPath(documentId)).data.sharedWithDrivers == true));
+      allow create: if activeCompanyUser(companyCode)
+        && profile().role == 'manager'
+        && firestore.exists(documentPath(documentId))
+        && firestore.get(documentPath(documentId)).data.companyCode == companyCode
+        && firestore.get(documentPath(documentId)).data.uploadedBy == request.auth.uid
+        && firestore.get(documentPath(documentId)).data.status == 'pending'
+        && firestore.get(documentPath(documentId)).data.fileName == fileName
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('(application/pdf|image/(jpeg|png|webp))');
+      allow update, delete: if false;
+    }
     match /companies/{companyCode}/trips/{tripId}/{driverUid}/{fileName} {
       allow read: if isSystemAdmin()
-        || (isActiveCompanyUser(companyCode)
-          && firestore.exists(tripPath(tripId))
-          && firestore.get(tripPath(tripId)).data.companyCode == companyCode
-          && (userProfile().role == 'manager'
+        || (activeCompanyUser(companyCode)
+          && firestore.exists(/databases/(default)/documents/trips/$(tripId))
+          && firestore.get(/databases/(default)/documents/trips/$(tripId)).data.companyCode == companyCode
+          && (profile().role == 'manager'
             || (request.auth.uid == driverUid
-              && firestore.get(tripPath(tripId)).data.driverId == request.auth.uid)));
-
-      allow create: if isActiveCompanyUser(companyCode)
-        && userProfile().role == 'driver'
+              && firestore.get(/databases/(default)/documents/trips/$(tripId)).data.driverId == request.auth.uid)));
+      allow create: if activeCompanyUser(companyCode)
+        && profile().role == 'driver'
         && request.auth.uid == driverUid
-        && firestore.exists(tripPath(tripId))
-        && firestore.get(tripPath(tripId)).data.driverId == request.auth.uid
-        && firestore.get(tripPath(tripId)).data.companyCode == companyCode
+        && firestore.exists(/databases/(default)/documents/trips/$(tripId))
+        && firestore.get(/databases/(default)/documents/trips/$(tripId)).data.driverId == request.auth.uid
+        && firestore.get(/databases/(default)/documents/trips/$(tripId)).data.companyCode == companyCode
         && request.resource.size <= 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)')
         && fileName.matches('.*\\.(jpg|jpeg|png|webp)$');
-
       allow update, delete: if false;
     }
-
     match /{filePath=**} {
       allow read, write: if false;
     }

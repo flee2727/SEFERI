@@ -1,6 +1,8 @@
 name: SEFERI APK Uretici
 
 on:
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 jobs:
@@ -10,14 +12,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
       - name: Bagimliliklari Yukle
         run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: ESLint
+        run: npx expo lint
+      - name: Expo dependency and configuration diagnostics
+        run: npx expo-doctor@latest
+      - name: Android JavaScript bundle validation
+        run: npx expo export --platform android
       - name: Android Projesi ve Manifest Korumasi
         env:
           EXPO_NO_TELEMETRY: 1
@@ -33,7 +43,12 @@ jobs:
           npx expo export:embed --platform android --entry-file node_modules/expo-router/entry.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res --dev false
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for attempt in 1 2 3; do
+  ./gradlew assembleDebug --no-daemon --refresh-dependencies --no-configure-on-demand && exit 0
+  echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
+  sleep 15
+done
+exit 1
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:

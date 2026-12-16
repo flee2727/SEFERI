@@ -329,6 +329,8 @@ service cloud.firestore {
           && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 120
           && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
           && request.resource.data.status in ['scheduled', 'in_progress', 'completed', 'cancelled']
+          && (!('dueDate' in request.resource.data) || (request.resource.data.dueDate is string && request.resource.data.dueDate.size() <= 40))
+          && (!('dueOdometerKm' in request.resource.data) || (request.resource.data.dueOdometerKm is number && request.resource.data.dueOdometerKm >= 0 && request.resource.data.dueOdometerKm <= 10000000))
           && request.resource.data.reportedBy is string && request.resource.data.reportedByName is string
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time)
@@ -354,8 +356,12 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'dueDate', 'dueOdometerKm', 'completionNotes', 'completedAt', 'updatedAt'])
-          && request.resource.data.status in ['reported', 'scheduled', 'in_progress', 'completed', 'cancelled']);
-      allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
+          && request.resource.data.status in ['reported', 'scheduled', 'in_progress', 'completed', 'cancelled']
+          && (!('dueDate' in request.resource.data) || (request.resource.data.dueDate is string && request.resource.data.dueDate.size() <= 40))
+          && (!('dueOdometerKm' in request.resource.data) || (request.resource.data.dueOdometerKm is number && request.resource.data.dueOdometerKm >= 0 && request.resource.data.dueOdometerKm <= 10000000))
+          && (!('completionNotes' in request.resource.data) || (request.resource.data.completionNotes is string && request.resource.data.completionNotes.size() <= 1500))
+          && (!('completedAt' in request.resource.data) || request.resource.data.completedAt is string));
+      allow delete: if isSystemAdmin();
     }
 
     match /fuelEntries/{entryId} {

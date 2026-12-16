@@ -347,7 +347,7 @@ service cloud.firestore {
           && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
           && request.resource.data.status == 'reported'
           && request.resource.data.reportedBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time));
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time);
       allow update: if isSystemAdmin()
         || (isManagerFor(resource.data.companyCode)
           && request.resource.data.companyCode == resource.data.companyCode

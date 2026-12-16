@@ -428,6 +428,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sharedWithDrivers'])
         && request.resource.data.companyCode == resource.data.companyCode
         && request.resource.data.uploadedBy == resource.data.uploadedBy
+        && request.resource.data.sharedWithDrivers is bool
         && request.resource.data.status in ['pending', 'available'];
       allow delete: if isSystemAdmin();
     }

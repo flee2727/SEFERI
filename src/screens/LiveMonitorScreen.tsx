@@ -16,7 +16,7 @@ import {
   SectionHeading,
 } from '../components/ui';
 import { colors } from '../design/theme';
-import { clamp, formatNumber, relativeTime, scoreTone } from '../lib/utils';
+import { clamp, daysUntil, formatNumber, relativeTime, scoreTone } from '../lib/utils';
 import { useFleet } from '../providers/FleetProvider';
 import { useAuth } from '../providers/AuthProvider';
 import type { LiveDriver, MapMarker } from '../types';
@@ -42,7 +42,7 @@ const filters: Array<{ key: Filter; label: string }> = [
 
 export function LiveMonitorScreen() {
   const { user } = useAuth();
-  const { liveDrivers, liveSyncError, setLiveDrivers, sendNotification } = useFleet();
+  const { liveDrivers, liveSyncError, setLiveDrivers, sendNotification, vehicles, assignments, trips } = useFleet();
   const isDemo = user?.id.startsWith('usr_demo_') ?? false;
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(liveDrivers[0]?.id ?? null);
@@ -131,6 +131,12 @@ export function LiveMonitorScreen() {
   const riskCount = trackedDrivers.filter((driver) => driver.score < 80).length;
   const activeGps = trackedDrivers.some((driver) => driver.status !== 'idle');
   const visibleLastUpdate = isDemo ? lastUpdate : trackedDrivers.reduce((latest, driver) => Math.max(latest, driver.updatedAt), 0);
+  const assignedTripsCount = assignments.filter((item) => item.status === 'assigned').length;
+  const maintenanceDueCount = vehicles.filter((vehicle) =>
+    [vehicle.maintenanceDue, vehicle.inspectionDue, vehicle.insuranceDue]
+      .some((date) => date && Number.isFinite(Date.parse(date)) && daysUntil(date) <= 30),
+  ).length;
+  const companyTripCount = trips.length;
 
   function focusDriver(driver: LiveDriver) {
     setSelectedId(driver.id);
@@ -174,6 +180,31 @@ export function LiveMonitorScreen() {
             : liveSyncError ?? 'Sürücü uygulaması açık ve GPS izni verildiğinde konumlar yaklaşık 15 saniyede bir aktarılır; 90 saniyeden eski kayıtlar gizlenir.'}
           title="Canlı izleme"
         />
+
+        <GlassCard padding={14} style={styles.companyOverview}>
+          <View style={styles.companyOverviewHead}>
+            <Text style={styles.summaryLabel}>ŞİRKET OPERASYON ÖZETİ</Text>
+            <Ionicons name="business-outline" size={15} color={colors.turquoise} />
+          </View>
+          <View style={styles.companyOverviewMetrics}>
+            <View style={styles.companyOverviewMetric}>
+              <Text style={styles.companyOverviewValue}>{vehicles.length}</Text>
+              <Text style={styles.companyOverviewLabel}>Araç</Text>
+            </View>
+            <View style={styles.companyOverviewMetric}>
+              <Text style={styles.companyOverviewValue}>{assignedTripsCount}</Text>
+              <Text style={styles.companyOverviewLabel}>Atanmış sefer</Text>
+            </View>
+            <View style={styles.companyOverviewMetric}>
+              <Text style={[styles.companyOverviewValue, maintenanceDueCount ? { color: colors.warning } : null]}>{maintenanceDueCount}</Text>
+              <Text style={styles.companyOverviewLabel}>30 gün içinde bakım/belge</Text>
+            </View>
+            <View style={styles.companyOverviewMetric}>
+              <Text style={styles.companyOverviewValue}>{companyTripCount}</Text>
+              <Text style={styles.companyOverviewLabel}>Toplam sefer</Text>
+            </View>
+          </View>
+        </GlassCard>
 
         <View style={styles.summaryRow}>
           <GlassCard padding={14} style={styles.summaryTile}>
@@ -429,6 +460,12 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
   },
+  companyOverview: { marginBottom: 12, gap: 10 },
+  companyOverviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  companyOverviewMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  companyOverviewMetric: { flexGrow: 1, flexBasis: '22%' },
+  companyOverviewValue: { color: colors.text, fontSize: 18, fontWeight: '900' },
+  companyOverviewLabel: { color: colors.textMuted, fontSize: 7, lineHeight: 11, marginTop: 2 },
   summaryRow: {
     flexDirection: 'row',
     gap: 8,

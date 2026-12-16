@@ -174,3 +174,28 @@ export type HealthState = {
   breaks: number;
   bpmSeries: number[];
 };
+
+
+export type MaintenanceStatus = 'reported' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+
+export type MaintenanceCategory = 'engine' | 'brakes' | 'tires' | 'electrical' | 'cooling' | 'inspection' | 'other';
+
+export type MaintenanceRecord = {
+  id: string;
+  companyCode: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  category: MaintenanceCategory;
+  title: string;
+  notes?: string;
+  status: MaintenanceStatus;
+  dueDate?: string;
+  dueOdometerKm?: number;
+  reportedBy: string;
+  reportedByName: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  completionNotes?: string;
+};

@@ -28,7 +28,7 @@ import {
 } from '../lib/utils';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
-import type { FuelEntry, TripRecord } from '../types';
+import type { FuelEntry } from '../types';
 import { createCompanyFuelEntry, watchCompanyFuelEntries } from '../services/fuel';
 
 type Period = 'week' | 'month' | 'all';
@@ -58,9 +58,7 @@ export function ReportsScreen() {
     });
   }, [user, isDemo]);
 
-  useEffect(() => {
-    if (!selectedVehicleId && vehicles.length) setSelectedVehicleId(vehicles[0].id);
-  }, [selectedVehicleId, vehicles]);
+  const activeVehicleId = selectedVehicleId || vehicles[0]?.id || '';
 
   const filteredFuelEntries = useMemo(() => fuelEntries.filter((entry) => {
     if (period === 'week') return isThisWeek(entry.filledAt);
@@ -79,7 +77,7 @@ export function ReportsScreen() {
   }, [filteredFuelEntries]);
 
   async function saveFuelEntry() {
-    const vehicle = vehicles.find((item) => item.id === selectedVehicleId);
+    const vehicle = vehicles.find((item) => item.id === activeVehicleId);
     const litres = Number(fuelLitresInput.replace(',', '.'));
     const unitPrice = Number(fuelPriceInput.replace(',', '.'));
     const odometerKm = Number(fuelOdometerInput.replace(',', '.'));
@@ -280,7 +278,7 @@ export function ReportsScreen() {
               <Pressable
                 key={vehicle.id}
                 onPress={() => setSelectedVehicleId(vehicle.id)}
-                style={[styles.fuelVehicleChip, selectedVehicleId === vehicle.id && styles.fuelVehicleChipActive]}
+                style={[styles.fuelVehicleChip, activeVehicleId === vehicle.id && styles.fuelVehicleChipActive]}
               >
                 <Text style={[styles.fuelVehicleText, selectedVehicleId === vehicle.id && styles.fuelVehicleTextActive]}>{vehicle.plate}</Text>
               </Pressable>

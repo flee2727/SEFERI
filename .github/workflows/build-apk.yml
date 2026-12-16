@@ -8,13 +8,13 @@ on:
 
 jobs:
   build-and-launch:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - uses: actions/setup-java@v4
         with:
@@ -41,10 +41,12 @@ jobs:
       - name: Tam Uygulamayi Android Emülatöründe Aç ve Çökme Kaydını Al
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: |
             set -eu

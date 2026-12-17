@@ -538,8 +538,9 @@ service cloud.firestore {
             || (request.resource.data.readBy is map && request.resource.data.readBy.size() == 0))
           && request.resource.data.syncedAt == request.time
           && request.resource.data.kind in [
-            'utts', 'fuel', 'maintenance', 'violation', 'status', 'break', 'coldchain', 'system'
+            'utts', 'fuel', 'maintenance', 'violation', 'status', 'break', 'coldchain', 'system', 'announcement'
           ]
+          && (request.resource.data.kind != 'announcement' || profile(request.auth.uid).role == 'manager')
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 160
           && request.resource.data.body is string

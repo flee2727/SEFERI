@@ -99,6 +99,8 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_6
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -euo pipefail
             APK="android/app/build/outputs/apk/release/app-release.apk"
@@ -118,11 +120,6 @@ jobs:
               exit 1
             fi
             echo "SEFERI remained running for 35 seconds on Android API 35."
-      - name: APK Dosyasini Yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: SEFERI-ARM64-RELEASE-APK
-          path: android/app/build/outputs/apk/release/*.apk
 
   firebase-rules:
     name: Firebase Emulator Security Tests

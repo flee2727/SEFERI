@@ -91,6 +91,7 @@ export function GlassCard({
   contentStyle?: StyleProp<ViewStyle>;
   padding?: number;
   tint?: readonly [string, string, ...string[]];
+  interactive?: boolean;
   onPress?: () => void;
 }) {
   const inner = (

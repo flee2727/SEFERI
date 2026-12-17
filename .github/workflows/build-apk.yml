@@ -39,6 +39,8 @@ jobs:
           git add package.json package-lock.json
           git commit -m "fix: align dependencies with Expo SDK 58"
           git push
+      - name: Validate AI Worker syntax
+        run: node --check server/seferi-ai/src/index.js
       - name: TypeScript
         run: npx tsc --noEmit
       - name: ESLint

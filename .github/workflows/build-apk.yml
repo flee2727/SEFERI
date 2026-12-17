@@ -73,4 +73,20 @@ jobs:
         with:
           name: SEFERI-WORKING-APK
           path: android/app/build/outputs/apk/debug/*.apk
-          
+
+  firebase-rules:
+    name: Firebase Emulator Security Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install isolated emulator test tooling
+        run: npm install --no-save --package-lock=false --legacy-peer-deps @firebase/rules-unit-testing firebase-tools
+      - name: Validate Firestore and Storage rules in emulators
+        run: npx firebase-tools emulators:exec --only firestore,storage --project demo-seferi-rules "node --test tests/firebase-rules.test.mjs"

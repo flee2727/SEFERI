@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { ref, uploadBytes } from 'firebase/storage';
+
+const projectId = 'demo-seferi-rules';
+let testEnv;
+
+const profile = (companyCode, role = 'driver') => ({
+  name: role === 'manager' ? 'Test Manager' : 'Test Driver',
+  email: role + '@example.test',
+  role,
+  accountStatus: 'active',
+  companyCode,
+  companyName: companyCode,
+});
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: '127.0.0.1',
+      port: 8080,
+      rules: await readFile('firestore.rules', 'utf8'),
+    },
+    storage: {
+      host: '127.0.0.1',
+      port: 9199,
+      rules: await readFile('storage.rules', 'utf8'),
+    },
+  });
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+  await testEnv.clearStorage();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/manager-a'), profile('ALPHA', 'manager'));
+    await setDoc(doc(db, 'users/driver-a'), profile('ALPHA'));
+    await setDoc(doc(db, 'users/driver-b'), profile('BETA'));
+    await setDoc(doc(db, 'companies/ALPHA'), { code: 'ALPHA', name: 'ALPHA' });
+    await setDoc(doc(db, 'companies/BETA'), { code: 'BETA', name: 'BETA' });
+    await setDoc(doc(db, 'companyDocuments/doc-shared'), {
+      companyCode: 'ALPHA',
+      title: 'Policy',
+      fileName: 'policy.pdf',
+      storagePath: 'companies/ALPHA/documents/doc-shared/policy.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 12,
+      sharedWithDrivers: true,
+      uploadedBy: 'manager-a',
+      status: 'available',
+      createdAt: new Date(),
+    });
+    await setDoc(doc(db, 'companyDocuments/doc-private'), {
+      companyCode: 'ALPHA',
+      title: 'Private',
+      fileName: 'private.pdf',
+      storagePath: 'companies/ALPHA/documents/doc-private/private.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 12,
+      sharedWithDrivers: false,
+      uploadedBy: 'manager-a',
+      status: 'available',
+      createdAt: new Date(),
+    });
+    await setDoc(doc(db, 'companyDocuments/doc-pending'), {
+      companyCode: 'ALPHA',
+      title: 'Pending',
+      fileName: 'pending.pdf',
+      storagePath: 'companies/ALPHA/documents/doc-pending/pending.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 12,
+      sharedWithDrivers: true,
+      uploadedBy: 'manager-a',
+      status: 'pending',
+      createdAt: new Date(),
+    });
+  });
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+describe('Firestore security rules', () => {
+  it('allows a signed-in user to read only their own profile', async () => {
+    const ownDb = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).firestore();
+    const otherDb = testEnv.authenticatedContext('driver-b', {
+      email: 'other@example.test',
+      email_verified: true,
+    }).firestore();
+
+    await assertSucceeds(getDoc(doc(ownDb, 'users/driver-a')));
+    await assertFails(getDoc(doc(ownDb, 'users/driver-b')));
+    await assertSucceeds(getDoc(doc(otherDb, 'users/driver-b')));
+  });
+
+  it('restricts company records to active members of the same company', async () => {
+    const alphaDb = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).firestore();
+
+    await assertSucceeds(getDoc(doc(alphaDb, 'companies/ALPHA')));
+    await assertFails(getDoc(doc(alphaDb, 'companies/BETA')));
+  });
+});
+
+describe('Storage security rules', () => {
+  it('allows a company manager to upload a matching pending document', async () => {
+    const managerStorage = testEnv.authenticatedContext('manager-a', {
+      email: 'manager@example.test',
+      email_verified: true,
+    }).storage();
+
+    const file = new Blob(['SEFERI test document'], { type: 'application/pdf' });
+    await assertSucceeds(uploadBytes(
+      ref(managerStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf'),
+      file,
+      { contentType: 'application/pdf' },
+    ));
+  });
+
+  it('denies drivers from uploading company documents', async () => {
+    const driverStorage = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).storage();
+
+    const file = new Blob(['not allowed'], { type: 'application/pdf' });
+    await assertFails(uploadBytes(
+      ref(driverStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf'),
+      file,
+      { contentType: 'application/pdf' },
+    ));
+  });
+
+  it('denies access to documents outside the driver share scope', async () => {
+    const driverStorage = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).storage();
+
+    await assertSucceeds(ref(driverStorage, 'companies/ALPHA/documents/doc-shared/policy.pdf').getDownloadURL());
+    await assertFails(ref(driverStorage, 'companies/ALPHA/documents/doc-private/private.pdf').getDownloadURL());
+    await assertFails(ref(driverStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf').getDownloadURL());
+  });
+});

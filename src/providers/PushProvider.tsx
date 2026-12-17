@@ -86,31 +86,40 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    configureNotifications();
 
-    const seen = new Set<string>();
-    function handle(notification: Notifications.Notification) {
-      const data = notification.request.content.data as Record<string, unknown>;
-      const identifier = typeof data.notificationId === "string" ? data.notificationId : notification.request.identifier;
-      if (seen.has(identifier)) return;
-      seen.add(identifier);
+    // Notification native modules are optional to the core app experience.
+    // A device-specific notification initialization failure must not terminate startup.
+    let received: Notifications.EventSubscription | null = null;
+    let response: Notifications.EventSubscription | null = null;
+    try {
+      configureNotifications();
 
-      upsertNotification(
-        notificationFromPushData(data, identifier, {
-          title: notification.request.content.title,
-          body: notification.request.content.body,
-        }),
-      );
+      const seen = new Set<string>();
+      function handle(notification: Notifications.Notification) {
+        const data = notification.request.content.data as Record<string, unknown>;
+        const identifier = typeof data.notificationId === "string" ? data.notificationId : notification.request.identifier;
+        if (seen.has(identifier)) return;
+        seen.add(identifier);
+
+        upsertNotification(
+          notificationFromPushData(data, identifier, {
+            title: notification.request.content.title,
+            body: notification.request.content.body,
+          }),
+        );
+      }
+
+      received = Notifications.addNotificationReceivedListener(handle);
+      const initial = Notifications.getLastNotificationResponse();
+      if (initial?.notification) handle(initial.notification);
+      response = Notifications.addNotificationResponseReceivedListener((event) => handle(event.notification));
+    } catch (error) {
+      console.warn("[push] yerel bildirim modülü başlatılamadı; uygulama bildirimsiz devam edecek.", error);
     }
 
-    const received = Notifications.addNotificationReceivedListener(handle);
-    const initial = Notifications.getLastNotificationResponse();
-    if (initial?.notification) handle(initial.notification);
-    const response = Notifications.addNotificationResponseReceivedListener((event) => handle(event.notification));
-
     return () => {
-      received.remove();
-      response.remove();
+      received?.remove();
+      response?.remove();
     };
   }, [upsertNotification]);
 

@@ -33,6 +33,7 @@ const CHANNEL_IDS: Record<NotificationKind, string> = {
   break: DEFAULT_CHANNEL,
   coldchain: "fleet-coldchain",
   system: DEFAULT_CHANNEL,
+  announcement: DEFAULT_CHANNEL,
 };
 
 const CHANNELS = [
@@ -90,7 +91,8 @@ function isNotificationKind(value: unknown): value is NotificationKind {
     value === "status" ||
     value === "break" ||
     value === "coldchain" ||
-    value === "system"
+    value === "system" ||
+    value === "announcement"
   );
 }
 

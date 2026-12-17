@@ -93,18 +93,36 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Prepare x86_64 emulator APK without changing phone APK
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          cp "$APK" /tmp/seferi-arm64-release.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if 'abiFilters "arm64-v8a"' not in s:
+              raise SystemExit("Expected ARM64 ABI filter was not found; refusing to alter build.")
+          p.write_text(s.replace('abiFilters "arm64-v8a"', 'abiFilters "x86_64"', 1))
+          PY
+          cd android
+          ./gradlew assembleRelease --no-daemon --offline
       - name: Android emulator startup smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_6
           disable-linux-hw-accel: true
+          emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -euo pipefail
             APK="android/app/build/outputs/apk/release/app-release.apk"
             test -s "$APK"
+            adb wait-for-device
             adb install -r "$APK"
             adb shell am force-stop com.seferi.fleet || true
             adb shell monkey -p com.seferi.fleet 1
@@ -120,6 +138,13 @@ jobs:
               exit 1
             fi
             echo "SEFERI remained running for 35 seconds on Android API 35."
+      - name: Restore ARM64 phone APK
+        if: always()
+        run: |
+          if [ -s /tmp/seferi-arm64-release.apk ]; then
+            cp /tmp/seferi-arm64-release.apk android/app/build/outputs/apk/release/app-release.apk
+            echo "Restored ARM64 release APK for artifact publishing."
+          fi
 
   firebase-rules:
     name: Firebase Emulator Security Tests

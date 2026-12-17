@@ -8,13 +8,9 @@ import {
   GlassCard,
   InfoRow,
   MetricTile,
-  PageScroll,
   Pill,
   PrimaryButton,
-  ProgressBar,
   ScreenBackground,
-  ScreenHeader,
-  SectionHeading,
 } from '../../components/ui';
 import { colors, gradients, radius, shadow } from '../../design/theme';
 import {

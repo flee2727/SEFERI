@@ -1553,14 +1553,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(5, 25, 36, 0.5)',
+    backgroundColor: colors.surfaceLight,
     padding: 13,
     justifyContent: 'center',
     gap: 7,
   },
   tripTypeCardActive: {
     borderColor: 'rgba(53, 224, 232, 0.36)',
-    backgroundColor: 'rgba(22, 72, 87, 0.42)',
+    backgroundColor: colors.ice,
   },
   tripTypeText: {
     color: colors.textMuted,
@@ -1672,7 +1672,7 @@ const styles = StyleSheet.create({
     maxWidth: 300,
   },
   cameraBottom: { gap: 16, paddingBottom: 10 },
-  permissionCard: { backgroundColor: 'rgba(5, 24, 34, 0.84)' },
+  permissionCard: { backgroundColor: colors.surface },
   permissionTitle: {
     color: colors.text,
     fontSize: 13,
@@ -2097,14 +2097,14 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(5, 25, 36, 0.48)',
+    backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
   deliveryOptionActive: {
     borderColor: 'rgba(53, 224, 232, 0.36)',
-    backgroundColor: 'rgba(22, 72, 87, 0.42)',
+    backgroundColor: colors.ice,
   },
   deliveryOptionText: {
     color: colors.textMuted,

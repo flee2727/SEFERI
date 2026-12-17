@@ -7,7 +7,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 
 const projectId = 'demo-seferi-rules';
 let testEnv;
@@ -152,8 +152,8 @@ describe('Storage security rules', () => {
       email_verified: true,
     }).storage();
 
-    await assertSucceeds(ref(driverStorage, 'companies/ALPHA/documents/doc-shared/policy.pdf').getDownloadURL());
-    await assertFails(ref(driverStorage, 'companies/ALPHA/documents/doc-private/private.pdf').getDownloadURL());
-    await assertFails(ref(driverStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf').getDownloadURL());
+    await assertSucceeds(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-shared/policy.pdf')));
+    await assertFails(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-private/private.pdf')));
+    await assertFails(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf')));
   });
 });

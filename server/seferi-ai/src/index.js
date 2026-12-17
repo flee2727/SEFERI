@@ -154,7 +154,8 @@ async function loadAuthorizedContext(projectId, token, uid) {
         maxSpeedKmh: trip.maxSpeedKmh,
         deliveryStatus: trip.deliveryStatus,
       };
-    });
+    })
+    .sort((left, right) => String(right.startTime || "").localeCompare(String(left.startTime || "")));
   return {
     role: profile.role,
     displayName: typeof profile.name === "string" ? profile.name.slice(0, 80) : "Kullanıcı",

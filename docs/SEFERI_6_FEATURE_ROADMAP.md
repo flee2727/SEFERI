@@ -78,4 +78,14 @@ Production branch: `master` (must remain untouched until explicit approval)
 - **Smart route assistant — first usable navigation flow implemented:** assigned route prefill and Google Maps handoff. Live route alternatives, traffic provider integration and verified rest/fuel-stop suggestions remain open; SEFERÎ does not claim to supply live traffic.
 - **AI assistant — secure client boundary started:** Firebase ID token is sent to a configurable server proxy; no model secret is included in the APK. The server endpoint, token verification, company/driver data scoping, rate limiting and model integration are not deployed, so AI responses are not active yet.
 
-Latest branch changes do not yet have a CI run attached. Do not interpret the earlier successful APK run as validation of these new changes.
+## CI validation update (2026-12-17)
+
+The latest PR validation for head commit `8722755e493dd51d77a1be5c89360afd66d34607` completed successfully:
+- TypeScript: passed (`npx tsc --noEmit`).
+- ESLint: passed with 0 errors and 29 existing warnings.
+- Expo Doctor: 20/20 checks passed.
+- Android JS export/bundle: passed (2,008 modules).
+- Android Gradle debug APK: built successfully.
+- APK artifact: 106,887,189 bytes; artifact ID `17050641684`.
+
+This is static/build validation only. No Firebase emulator authorization suite or automated application test suite is present in the repository tree. No physical-device launch, sign-in, upload/download, live GPS, route-provider or AI-server end-to-end test has been completed. Firebase rules remain un-deployed and PR #2 remains open/draft.

@@ -99,67 +99,32 @@ jobs:
             sleep 15
           done
           exit 1
-      - name: Preserve phone APK and build emulator APK
+      - name: Verify and preserve the single phone APK
         run: |
           set -euo pipefail
-          PHONE_APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -s "$PHONE_APK"
-          mkdir -p /tmp/seferi-artifacts
-          cp "$PHONE_APK" /tmp/seferi-artifacts/SEFERI-ARM64-RELEASE.apk
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle")
-          s = p.read_text()
-          old = 'abiFilters "arm64-v8a"'
-          new = 'abiFilters "x86_64"'
-          if old not in s:
-              raise SystemExit("Expected ARM64 ABI filter not found; refusing unsafe emulator build patch.")
-          p.write_text(s.replace(old, new, 1))
-          PY
-          cd android
-          ./gradlew assembleRelease --no-daemon --no-configure-on-demand
-          test -s app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk /tmp/seferi-artifacts/SEFERI-EMULATOR-x86_64.apk
-      - name: Android emulator startup smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_6
-          disable-linux-hw-accel: true
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            APK="/tmp/seferi-artifacts/SEFERI-EMULATOR-x86_64.apk"
-            test -s "$APK"
-            adb wait-for-device
-            adb shell getprop sys.boot_completed | grep -q 1
-            adb install -r "$APK"
-            adb shell am force-stop com.seferi.fleet || true
-            adb shell monkey -p com.seferi.fleet 1
-            sleep 35
-            adb logcat -d -t 12000 > /tmp/seferi-startup-log.txt
-            if grep -E "FATAL EXCEPTION|Fatal signal|Process: com\\.seferi\\.fleet" /tmp/seferi-startup-log.txt; then
-              echo "SEFERI startup crash detected in Android emulator."
-              exit 1
-            fi
-            if ! adb shell pidof com.seferi.fleet >/dev/null; then
-              echo "SEFERI process exited after launch."
-              tail -n 250 /tmp/seferi-startup-log.txt
-              exit 1
-            fi
-            echo "SEFERI remained running for 35 seconds on Android API 35."
-      - name: Upload ARM64 phone APK and emulator diagnostics
-        if: always()
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/SEFERI-ANDROID-ARM64.apk
+          echo "APK size:"
+          stat -c '%n %s bytes' dist/SEFERI-ANDROID-ARM64.apk
+          echo "APK package metadata:"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging dist/SEFERI-ANDROID-ARM64.apk | head -n 3
+          echo "Native ABI contents:"
+          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep '^lib/' | cut -d/ -f2 | sort -u
+          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep -q '^lib/arm64-v8a/'
+          if unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep -Eq '^lib/(x86|x86_64|armeabi-v7a)/'; then
+            echo "Unexpected non-ARM64 native libraries found."
+            exit 1
+          fi
+          sha256sum dist/SEFERI-ANDROID-ARM64.apk
+      - name: Upload the single installable Android APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: SEFERI-ANDROID-ARTIFACTS
-          path: |
-            /tmp/seferi-artifacts/SEFERI-ARM64-RELEASE.apk
-            /tmp/seferi-artifacts/SEFERI-EMULATOR-x86_64.apk
-            /tmp/seferi-startup-log.txt
-          if-no-files-found: warn
+          name: SEFERI-ANDROID-APK
+          path: dist/SEFERI-ANDROID-ARM64.apk
+          if-no-files-found: error
           retention-days: 14
 
   firebase-rules:

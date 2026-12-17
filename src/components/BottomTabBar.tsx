@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, gradients, radius } from '../design/theme';
 import type { TabKey } from '../design/theme';
 import { CountBadge } from './ui';
-import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 export type TabItem = {
   key: TabKey;

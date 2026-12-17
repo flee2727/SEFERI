@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
   },
   modeSwitch: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(3, 19, 27, 0.58)',
+    backgroundColor: colors.surfaceLight,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(122, 204, 219, 0.08)',
@@ -536,13 +536,13 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(6, 29, 41, 0.58)',
+    backgroundColor: colors.surfaceLight,
     padding: 12,
     minHeight: 118,
   },
   roleCardActive: {
     borderColor: 'rgba(53, 224, 232, 0.38)',
-    backgroundColor: 'rgba(16, 60, 74, 0.55)',
+    backgroundColor: colors.ice,
   },
   roleIcon: {
     width: 32,
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(144, 207, 220, 0.1)',
-    backgroundColor: 'rgba(6, 28, 39, 0.48)',
+    backgroundColor: colors.surfaceLight,
     paddingVertical: 9,
     paddingHorizontal: 11,
   },

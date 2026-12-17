@@ -83,6 +83,13 @@ beforeEach(async () => {
       status: 'pending',
       createdAt: new Date(),
     });
+    const storage = context.storage();
+    const pdf = new Blob(['fixture'], { type: 'application/pdf' });
+    await Promise.all([
+      uploadBytes(ref(storage, 'companies/ALPHA/documents/doc-shared/policy.pdf'), pdf),
+      uploadBytes(ref(storage, 'companies/ALPHA/documents/doc-private/private.pdf'), pdf),
+      uploadBytes(ref(storage, 'companies/ALPHA/documents/doc-pending/pending.pdf'), pdf),
+    ]);
   });
 });
 

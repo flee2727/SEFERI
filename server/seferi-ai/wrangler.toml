@@ -9,8 +9,10 @@ FIREBASE_PROJECT_ID = "seferi-fleet"
 [ai]
 binding = "AI"
 
-[[unsafe.bindings]]
+[[ratelimits]]
 name = "RATE_LIMITER"
-type = "ratelimit"
 namespace_id = "1001"
-simple = { limit = 12, period = 60 }
+
+[ratelimits.simple]
+limit = 12
+period = 60

@@ -1834,7 +1834,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   timerValue: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 25,
     fontWeight: '900',
     letterSpacing: 0.4,
@@ -1842,7 +1842,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   timerHint: {
-    color: colors.textFaint,
+    color: colors.textMuted,
     fontSize: 8,
     marginTop: 3,
   },

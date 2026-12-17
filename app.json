@@ -59,6 +59,10 @@
       "eas": {
         "projectId": "29735337-d033-4a2c-b989-eb8185a60276"
       }
+    },
+    "ios": {
+      "bundleIdentifier": "com.seferi.fleet",
+      "supportsTablet": true
     }
   }
 }

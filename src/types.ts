@@ -117,7 +117,8 @@ export type NotificationKind =
   | 'status'
   | 'break'
   | 'coldchain'
-  | 'system';
+  | 'system'
+  | 'announcement';
 
 export type AppNotification = {
   id: string;

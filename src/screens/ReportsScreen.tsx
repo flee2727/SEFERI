@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
   fuelVehicleTextActive: { color: colors.turquoise },
   fuelInputRow: { flexDirection: 'row', gap: 7 },
   fuelInputWrap: { flex: 1, minWidth: 0 },
-  fuelInput: { minHeight: 40, borderRadius: 10, paddingHorizontal: 9, color: colors.text, fontSize: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: 'rgba(1,10,16,0.42)' },
+  fuelInput: { minHeight: 40, borderRadius: 10, paddingHorizontal: 9, color: colors.text, fontSize: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceLight },
   fuelSaveButton: { minHeight: 42, borderRadius: 11, backgroundColor: colors.turquoise, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   fuelSaveButtonDisabled: { opacity: 0.45 },
   fuelSaveText: { color: colors.backgroundDeep, fontSize: 10, fontWeight: '900' },

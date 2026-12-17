@@ -303,3 +303,93 @@ describe('Manager company registration security rules', () => {
     }));
   });
 });
+
+
+describe('Live GPS and driver performance data security', () => {
+  it('allows a driver to publish their own live location and denies cross-company reads', async () => {
+    const driverDb = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).firestore();
+    const otherCompanyDb = testEnv.authenticatedContext('driver-b', {
+      email: 'other@example.test',
+      email_verified: true,
+    }).firestore();
+
+    await assertSucceeds(setDoc(doc(driverDb, 'companies/ALPHA/liveLocations/driver-a'), {
+      driverId: 'driver-a',
+      companyCode: 'ALPHA',
+      driverName: 'Test Driver',
+      tripId: 'trip-live-a',
+      latitude: 37.0662,
+      longitude: 37.3833,
+      speedKmh: 64,
+      heading: 90,
+      accuracyMeters: 8,
+      status: 'driving',
+      score: 92,
+      route: 'Gaziantep → Ankara',
+      vehicleId: 'vehicle-a',
+      plate: '27TEST27',
+      vehicleLabel: 'Test Truck',
+      recordedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+
+    await assertFails(getDoc(doc(otherCompanyDb, 'companies/ALPHA/liveLocations/driver-a')));
+  });
+
+  it('allows a driver to save a scored trip for their assigned company vehicle and denies another company', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'vehicles/vehicle-a'), {
+        id: 'vehicle-a',
+        companyCode: 'ALPHA',
+        driverId: 'driver-a',
+        plate: '27TEST27',
+        status: 'idle',
+      });
+    });
+
+    const driverDb = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).firestore();
+    const otherCompanyDb = testEnv.authenticatedContext('driver-b', {
+      email: 'other@example.test',
+      email_verified: true,
+    }).firestore();
+
+    await assertSucceeds(setDoc(doc(driverDb, 'trips/trip-score-a'), {
+      id: 'trip-score-a',
+      driverId: 'driver-a',
+      driverName: 'Test Driver',
+      companyCode: 'ALPHA',
+      vehicleId: 'vehicle-a',
+      plate: '27TEST27',
+      vehicleLabel: 'Test Truck',
+      tripType: 'solo',
+      routeFrom: 'Gaziantep',
+      routeTo: 'Ankara',
+      startTime: new Date().toISOString(),
+      endTime: new Date().toISOString(),
+      durationSeconds: 600,
+      distanceKm: 10,
+      maxSpeedKmh: 80,
+      averageSpeedKmh: 60,
+      trailerLocked: true,
+      trailerSealed: true,
+      coldChain: false,
+      fuelLiters: 3,
+      fuelCost: 100,
+      carbonKg: 8,
+      drivingScore: 92,
+      deliveryStatus: 'delivered',
+      events: [],
+      signature: 'test-signature',
+      createdAt: serverTimestamp(),
+    }));
+
+    await assertSucceeds(getDoc(doc(driverDb, 'trips/trip-score-a')));
+    await assertFails(getDoc(doc(otherCompanyDb, 'trips/trip-score-a')));
+  });
+});

@@ -56,6 +56,13 @@ jobs:
           if ! grep -q "com.google.android.geo.API_KEY" android/app/src/main/AndroidManifest.xml; then
             sed -i 's/<\/application>/<meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSySEFERI_PLACEHOLDER_KEY"\/>\n  <\/application>/' android/app/src/main/AndroidManifest.xml
           fi
+          # The hosted runner already provides Temurin 21. Foojay is only
+          # needed to download a missing JDK; CI uses its installed JDK.
+          # Avoid a separate Plugin Portal dependency for this optional resolver.
+          RN_GRADLE_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$RN_GRADLE_SETTINGS" ] && grep -q "org.gradle.toolchains.foojay-resolver-convention" "$RN_GRADLE_SETTINGS"; then
+            sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' "$RN_GRADLE_SETTINGS"
+          fi
       - name: JS Bundle ve APK Derle
         run: |
           mkdir -p android/app/src/main/assets

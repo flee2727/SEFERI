@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   labelActive: {
-    color: colors.ice,
+    color: colors.turquoise,
   },
   activeDot: {
     position: 'absolute',

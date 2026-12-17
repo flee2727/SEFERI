@@ -112,6 +112,48 @@ describe('Firestore security rules', () => {
     await assertSucceeds(getDoc(doc(otherDb, 'users/driver-b')));
   });
 
+  it('allows a company manager to publish an announcement to their company', async () => {
+    const managerDb = testEnv.authenticatedContext('manager-a', {
+      email: 'manager@example.test',
+      email_verified: true,
+    }).firestore();
+    await assertSucceeds(setDoc(doc(managerDb, 'notifications/announcement-manager'), {
+      id: 'announcement-manager',
+      kind: 'announcement',
+      title: 'Operasyon duyurusu',
+      body: 'Yarın şirket içi bilgilendirme yapılacaktır.',
+      createdAt: new Date().toISOString(),
+      read: false,
+      readBy: {},
+      outgoing: true,
+      severity: 'info',
+      companyCode: 'ALPHA',
+      createdBy: 'manager-a',
+      syncedAt: serverTimestamp(),
+    }));
+  });
+
+  it('denies a driver from publishing a company announcement', async () => {
+    const driverDb = testEnv.authenticatedContext('driver-a', {
+      email: 'driver@example.test',
+      email_verified: true,
+    }).firestore();
+    await assertFails(setDoc(doc(driverDb, 'notifications/announcement-driver'), {
+      id: 'announcement-driver',
+      kind: 'announcement',
+      title: 'Yetkisiz duyuru',
+      body: 'Sürücü şirket geneline duyuru yayınlayamaz.',
+      createdAt: new Date().toISOString(),
+      read: false,
+      readBy: {},
+      outgoing: true,
+      severity: 'info',
+      companyCode: 'ALPHA',
+      createdBy: 'driver-a',
+      syncedAt: serverTimestamp(),
+    }));
+  });
+
   it('restricts company records to active members of the same company', async () => {
     const alphaDb = testEnv.authenticatedContext('driver-a', {
       email: 'driver@example.test',

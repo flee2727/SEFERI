@@ -15,6 +15,7 @@ import {
 import { colors, gradients, radius, shadow } from '../../design/theme';
 import {
   daysUntil,
+  formatDateShort,
   formatDateTime,
   formatMoney,
   formatNumber,

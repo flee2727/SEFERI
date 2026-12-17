@@ -8,7 +8,7 @@ Bu servis Cloudflare Workers Free + Workers AI ücretsiz günlük kotasıyla ça
 - E-posta doğrulaması ve aktif şirket profili zorunludur.
 - Kullanıcının Firebase ID token'ı Firestore REST çağrılarında tekrar kullanılır; Firestore kuralları veri kapsamını uygular.
 - Sürücü sorgusu `companyCode + driverId`, yönetici sorgusu `companyCode` ile sınırlandırılır.
-- En fazla son 10 sefer AI bağlamına alınır; hassas belge ve tam GPS koordinatı gönderilmez.
+- En fazla 10 yetkili sefer kaydı AI bağlamına alınır; hassas belge ve tam GPS koordinatı gönderilmez.
 - Kullanıcı başına dakikada 12 istek sınırı bulunur.
 - AI model yanıtı öneridir; veri yoksa modelin kayıt uydurmaması sistem talimatıyla belirtilir.
 
@@ -17,7 +17,7 @@ Bu servis Cloudflare Workers Free + Workers AI ücretsiz günlük kotasıyla ça
 1. Cloudflare hesabında Workers Free ve Workers AI erişimini etkinleştir.
 2. Bu klasörde terminal açıp `npx wrangler login` çalıştır.
 3. `npx wrangler deploy` ile Worker'ı yayınla.
-4. Oluşan `https://seferi-ai-assistant.<hesap-alt-alani>.workers.dev` adresini Expo derleme ortamında `EXPO_PUBLIC_SEFERI_ASSISTANT_URL` olarak tanımla.
+4. Oluşan `https://seferi-ai.<hesap-alt-alani>.workers.dev` adresini Expo derleme ortamında `EXPO_PUBLIC_SEFERI_ASSISTANT_URL` olarak tanımla.
 5. Yeni APK'yı yeniden oluştur.
 
 ## Ücretsiz kullanım sınırı

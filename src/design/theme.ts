@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 /**
  * SEFERÎ tasarım tokenları.
- * Koyu okyanus arka planı, turkuaz vurgular ve buzlu cam yüzeyler.
+ * Açık, ferah yüzeyler; ölçülü lacivert ve turkuaz vurgular.
  */
 export const colors = {
   background: '#F4F7FA',
@@ -78,14 +78,14 @@ export const fonts = {
 export const shadow = Platform.select({
   ios: {
     shadowColor: '#000000',
-    shadowOpacity: 0.28,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
   },
-  android: { elevation: 12 },
+  android: { elevation: 4 },
   default: {},
 });
 
-export const webShadow = Platform.OS === 'web' ? { boxShadow: '0 18px 50px rgba(0, 0, 0, 0.32)' } : {};
+export const webShadow = Platform.OS === 'web' ? { boxShadow: '0 12px 32px rgba(23, 43, 58, 0.10)' } : {};
 
 export type TabKey = 'home' | 'trips' | 'alerts' | 'vehicle' | 'profile' | 'live' | 'fleet' | 'reports' | 'maintenance' | 'assistant' | 'documents';

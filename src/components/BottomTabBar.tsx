@@ -30,9 +30,7 @@ export function BottomTabBar({
 
   return (
     <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 8) + 8 }]}>
-      <LinearGradient colors={gradients.glass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <LiquidGlassSurface radius={26} tintColor="rgba(22, 96, 112, 0.22)" />
-      <View pointerEvents="none" style={styles.highlight} />
+      <View style={StyleSheet.absoluteFill} />
       <View style={styles.row}>
         {items.map((item) => {
           const isActive = item.key === active;
@@ -82,13 +80,14 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 26,
     borderWidth: 1,
-    borderColor: 'rgba(148, 226, 239, 0.14)',
+    borderColor: '#E1E8EF',
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOpacity: 0.36,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 18,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#17384D',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 9,
   },
   highlight: {
     position: 'absolute',
@@ -125,7 +124,7 @@ const styles = StyleSheet.create({
   },
   label: {
     color: colors.textMuted,
-    fontSize: 8,
+    fontSize: 9,
     fontWeight: '700',
     letterSpacing: 0.1,
   },

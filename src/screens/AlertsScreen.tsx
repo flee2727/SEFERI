@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(8, 31, 43, 0.62)',
+    backgroundColor: colors.surfaceLight,
     padding: 11,
   },
   actionIcon: {

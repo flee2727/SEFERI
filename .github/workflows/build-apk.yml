@@ -137,3 +137,28 @@ jobs:
         run: npm install --no-save --package-lock=false --legacy-peer-deps @firebase/rules-unit-testing firebase-tools
       - name: Validate Firestore and Storage rules in emulators
         run: npx firebase-tools emulators:exec --only firestore,storage --project demo-seferi-rules "node --test tests/firebase-rules.test.mjs"
+
+  ios-config-validation:
+    name: iOS Bundle and Native Configuration Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Align Expo SDK dependencies
+        run: npx expo install --fix
+      - name: Validate iOS JavaScript bundle
+        run: npx expo export --platform ios
+      - name: Generate and verify iOS native project
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx expo prebuild --platform ios --clean --no-install
+          test -d ios
+          test -f ios/*/Info.plist
+          grep -R -q 'com.seferi.fleet' ios
+          echo "iOS bundle and native project configuration validated."

@@ -1807,7 +1807,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(4, 26, 36, 0.94)',
+    backgroundColor: '#F3F7FA',
   },
   mapFooterItem: {
     flexDirection: 'row',
@@ -1860,9 +1860,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   smallMetricUnit: {
-    color: colors.textMuted,
-    fontSize: 8,
-    fontWeight: '600',
+    color: colors.textSecondary,
+    fontSize: 9,
+    fontWeight: '700',
   },
   smallMetricHint: {
     color: colors.textFaint,

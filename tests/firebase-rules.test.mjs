@@ -5,7 +5,7 @@ import {
   assertFails,
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 
 const projectId = 'demo-seferi-rules';
@@ -161,5 +161,103 @@ describe('Storage security rules', () => {
     await assertSucceeds(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-shared/policy.pdf')));
     await assertFails(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-private/private.pdf')));
     await assertFails(getDownloadURL(ref(driverStorage, 'companies/ALPHA/documents/doc-pending/pending.pdf')));
+  });
+});
+
+
+describe('Manager company registration security rules', () => {
+  it('allows a verified pending manager to create company, join-code directory, and activate their own profile atomically', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/manager-new'), {
+        name: 'New Manager',
+        email: 'new-manager@example.test',
+        role: 'pending',
+        accountStatus: 'pending',
+        requestedRole: 'manager',
+        requestedCompanyCode: '',
+        requestedCompanyName: 'New Logistics',
+        companyCode: '',
+        companyName: '',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    });
+
+    const managerDb = testEnv.authenticatedContext('manager-new', {
+      email: 'new-manager@example.test',
+      email_verified: true,
+    }).firestore();
+    const batch = writeBatch(managerDb);
+    batch.set(doc(managerDb, 'companies/NEWLOG'), {
+      code: 'NEWLOG',
+      name: 'New Logistics',
+      ownerUid: 'manager-new',
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(managerDb, 'companyCodeDirectory/NEWLOG'), {
+      code: 'NEWLOG',
+      active: true,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(managerDb, 'users/manager-new'), {
+      role: 'manager',
+      accountStatus: 'active',
+      companyCode: 'NEWLOG',
+      companyName: 'New Logistics',
+      updatedAt: serverTimestamp(),
+    });
+
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(managerDb, 'companies/NEWLOG')));
+    await assertSucceeds(getDoc(doc(managerDb, 'companyCodeDirectory/NEWLOG')));
+  });
+
+  it('denies company self-registration without verified email', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/unverified-manager'), {
+        name: 'Unverified Manager',
+        email: 'unverified@example.test',
+        role: 'pending',
+        accountStatus: 'pending',
+        requestedRole: 'manager',
+        requestedCompanyCode: '',
+        requestedCompanyName: 'Unverified Logistics',
+        companyCode: '',
+        companyName: '',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    });
+
+    const db = testEnv.authenticatedContext('unverified-manager', {
+      email: 'unverified@example.test',
+      email_verified: false,
+    }).firestore();
+    await assertFails(setDoc(doc(db, 'companies/UNVERIFIED'), {
+      code: 'UNVERIFIED',
+      name: 'Unverified Logistics',
+      ownerUid: 'unverified-manager',
+      createdAt: serverTimestamp(),
+    }));
+  });
+
+  it('denies a manager from activating a different user or assigning a privileged role', async () => {
+    const managerDb = testEnv.authenticatedContext('manager-a', {
+      email: 'manager@example.test',
+      email_verified: true,
+    }).firestore();
+    await assertFails(setDoc(doc(managerDb, 'users/driver-b'), {
+      name: 'Driver B',
+      email: 'other@example.test',
+      role: 'manager',
+      accountStatus: 'active',
+      requestedRole: 'manager',
+      requestedCompanyCode: '',
+      requestedCompanyName: 'Injected Logistics',
+      companyCode: 'INJECT',
+      companyName: 'Injected Logistics',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
   });
 });

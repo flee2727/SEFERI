@@ -19,14 +19,11 @@ import {
 import { colors, gradients, radius, shadow } from '../../design/theme';
 import {
   daysUntil,
-  formatDateShort,
   formatDateTime,
-  formatDuration,
   formatMoney,
   formatNumber,
   greeting,
   isSameMonth,
-  scoreLabel,
 } from '../../lib/utils';
 import { useAuth } from '../../providers/AuthProvider';
 import { useFleet } from '../../providers/FleetProvider';
@@ -63,7 +60,6 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
     : [];
 
   const nextReminder = reminders[0];
-  const nextTrip = myTrips[0];
   const nearestFuel = fuelStations[0];
 
   return (
@@ -285,56 +281,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
           </GlassCard>
         </View>
 
-        <SectionHeading
-          action="Tüm seferler"
-          onAction={() => onNavigate('trips')}
-          title="Son seferler"
-          subtitle="Kaydedilmiş sefer özetleriniz"
-        />
-        {myTrips.slice(0, 2).map((trip) => (
-          <GlassCard key={trip.id} onPress={() => onNavigate('trips')} padding={16} style={styles.tripCard}>
-            <View style={styles.tripTop}>
-              <View style={styles.tripRoute}>
-                <View style={styles.tripIcon}>
-                  <Ionicons color={colors.turquoise} name="navigate" size={16} />
-                </View>
-                <View style={styles.tripTextWrap}>
-                  <Text style={styles.tripRouteText}>{trip.routeFrom} → {trip.routeTo}</Text>
-                  <Text style={styles.tripMeta}>{formatDateShort(trip.startTime)} • {formatDuration(trip.durationSeconds)} • {formatNumber(trip.distanceKm)} km</Text>
-                </View>
-              </View>
-              <View style={styles.tripScore}>
-                <Text style={styles.tripScoreValue}>{trip.drivingScore}</Text>
-                <Text style={styles.tripScoreLabel}>{scoreLabel(trip.drivingScore)}</Text>
-              </View>
-            </View>
-            <View style={styles.tripBottom}>
-              <Pill label={`${trip.signature.slice(0, 20)}…`} tone="neutral" icon="lock-closed-outline" />
-              <Text style={styles.tripCost}>{formatMoney(trip.fuelCost)}</Text>
-            </View>
-          </GlassCard>
-        ))}
 
-        {!nextTrip ? (
-          <GlassCard style={styles.firstTrip} padding={20}>
-            <Ionicons color={colors.turquoise} name="sparkles-outline" size={22} />
-            <View style={styles.firstTripText}>
-              <Text style={styles.firstTripTitle}>İlk sefer kaydınızı oluşturun</Text>
-              <Text style={styles.firstTripSubtitle}>
-                Kamera, GPS ve sensör verileriyle güvenli bir sefer başlatabilirsiniz.
-              </Text>
-            </View>
-          </GlassCard>
-        ) : (
-          <View style={styles.weekCard}>
-            <View style={styles.weekHeader}>
-              <Text style={styles.weekTitle}>Bu haftanın verimliliği</Text>
-              <Text style={styles.weekValue}>{Math.min(100, Math.round((monthKm / 1200) * 100))}%</Text>
-            </View>
-            <ProgressBar tone="success" value={Math.min(100, Math.round((monthKm / 1200) * 100))} />
-            <Text style={styles.weekHint}>Aylık 1.200 km hedefinize göre ilerleme</Text>
-          </View>
-        )}
       </ScrollView>
     </ScreenBackground>
   );

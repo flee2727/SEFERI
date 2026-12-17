@@ -171,9 +171,7 @@ service cloud.firestore {
           && request.resource.data.name.size() >= 2
           && request.resource.data.name.size() <= 120
           && request.resource.data.name == profile(request.auth.uid).requestedCompanyName
-          && request.resource.data.createdAt == request.time
-          && getAfter(/databases/$(database)/documents/companyCodeDirectory/$(companyCode)).data.active == true
-          && getAfter(/databases/$(database)/documents/companyCodeDirectory/$(companyCode)).data.code == companyCode);
+          && request.resource.data.createdAt == request.time);
       allow update: if isSystemAdmin() || isManagerFor(companyCode);
       allow delete: if isSystemAdmin();
 

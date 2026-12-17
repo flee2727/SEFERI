@@ -67,7 +67,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <StartupErrorBoundary>
           <View style={styles.root}>
             <AuthProvider>

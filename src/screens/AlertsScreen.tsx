@@ -20,9 +20,9 @@ import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import type { AppNotification, NotificationKind } from '../types';
 
-type FilterKey = 'all' | 'utts' | 'fuel' | 'maintenance' | 'violation' | 'status';
+type FilterKey = 'all' | 'utts' | 'fuel' | 'maintenance' | 'violation' | 'status' | 'announcement';
 
-type ComposeKind = 'violation' | 'status';
+type ComposeKind = 'violation' | 'status' | 'announcement';
 
 const filters: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: 'Tümü' },
@@ -31,6 +31,7 @@ const filters: Array<{ key: FilterKey; label: string }> = [
   { key: 'maintenance', label: 'Bakım' },
   { key: 'violation', label: 'İhlal' },
   { key: 'status', label: 'Durum' },
+  { key: 'announcement', label: 'Duyuru' },
 ];
 
 const notificationMeta: Record<
@@ -45,6 +46,7 @@ const notificationMeta: Record<
   break: { icon: 'cafe-outline', label: 'Mola' },
   coldchain: { icon: 'snow-outline', label: 'Soğuk zincir' },
   system: { icon: 'shield-checkmark-outline', label: 'Sistem' },
+  announcement: { icon: 'megaphone-outline', label: 'Şirket duyurusu' },
 };
 
 function severityColor(notification: AppNotification) {
@@ -101,7 +103,7 @@ export function AlertsScreen() {
 
   function openComposer(kind: ComposeKind) {
     setComposeKind(kind);
-    setComposeTitle(kind === 'violation' ? 'Sürücü ihlal bildirimi' : 'Sefer durum bildirimi');
+    setComposeTitle(kind === 'violation' ? 'Sürücü ihlal bildirimi' : kind === 'announcement' ? 'Şirket duyurusu' : 'Sefer durum bildirimi');
     setComposeBody('');
     setComposerOpen(true);
   }
@@ -115,7 +117,7 @@ export function AlertsScreen() {
     setSending(true);
     sendNotification({
       kind: composeKind,
-      title: composeTitle.trim() || (composeKind === 'violation' ? 'İhlal bildirimi' : 'Durum bildirimi'),
+      title: composeTitle.trim() || (composeKind === 'violation' ? 'İhlal bildirimi' : composeKind === 'announcement' ? 'Şirket duyurusu' : 'Durum bildirimi'),
       body: composeBody.trim(),
       severity: composeKind === 'violation' ? 'warning' : 'info',
       outgoing: true,
@@ -131,9 +133,10 @@ export function AlertsScreen() {
     );
   }
 
-  const quickPresets =
-    composeKind === 'violation'
-      ? ['Hız ihlali', 'Mola ihlali', 'Soğuk zincir sapması', 'Mühür uyuşmazlığı']
+  const quickPresets = composeKind === 'violation'
+    ? ['Hız ihlali', 'Mola ihlali', 'Soğuk zincir sapması', 'Mühür uyuşmazlığı']
+    : composeKind === 'announcement'
+      ? ['Operasyon bilgilendirmesi', 'Belge hatırlatması', 'Bakım planı', 'Şirket toplantısı']
       : ['Yolda', 'Teslimat noktasına yaklaştı', 'Teslim tamamlandı', 'Mola başladı'];
 
   return (
@@ -221,6 +224,18 @@ export function AlertsScreen() {
             </View>
             <Ionicons color={colors.textFaint} name="chevron-forward" size={14} />
           </Pressable>
+          {user?.role === 'manager' ? (
+            <Pressable onPress={() => openComposer('announcement')} style={styles.actionTile}>
+              <View style={[styles.actionIcon, { backgroundColor: colors.successSoft }]}>
+                <Ionicons color={colors.success} name="megaphone-outline" size={17} />
+              </View>
+              <View style={styles.actionText}>
+                <Text style={styles.actionTitle}>Duyuru yayınla</Text>
+                <Text style={styles.actionSubtitle}>Tüm şirkete bilgilendirme</Text>
+              </View>
+              <Ionicons color={colors.textFaint} name="chevron-forward" size={14} />
+            </Pressable>
+          ) : null}
         </View>
 
         {composerOpen ? (
@@ -228,9 +243,9 @@ export function AlertsScreen() {
             <View style={styles.composerHeader}>
               <View>
                 <Text style={styles.composerEyebrow}>
-                  {composeKind === 'violation' ? 'İHLAL BİLDİRİMİ' : 'DURUM BİLDİRİMİ'}
+                  {composeKind === 'violation' ? 'İHLAL BİLDİRİMİ' : composeKind === 'announcement' ? 'ŞİRKET DUYURUSU' : 'DURUM BİLDİRİMİ'}
                 </Text>
-                <Text style={styles.composerTitle}>Filo yetkilisine gönder</Text>
+                <Text style={styles.composerTitle}>{composeKind === 'announcement' ? 'Şirketteki tüm üyelere yayınla' : 'Filo yetkilisine gönder'}</Text>
               </View>
               <Pressable onPress={() => setComposerOpen(false)} hitSlop={8}>
                 <Ionicons color={colors.textMuted} name="close" size={18} />
@@ -267,8 +282,10 @@ export function AlertsScreen() {
               onChangeText={setComposeBody}
               placeholder={
                 composeKind === 'violation'
-                  ? 'Örn. 06 TRK 44 • Ankara-Polatlı arasında 126 km/s hız ihlali.'
-                  : 'Örn. Teslimat noktasına 12 km kaldı, trafik yoğun.'
+                  ? 'Örn. Araç ve olayla ilgili kısa bilgi.'
+                  : composeKind === 'announcement'
+                    ? 'Şirket çalışanlarına iletilecek duyuru metni…'
+                    : 'Örn. Teslimat noktasına 12 km kaldı, trafik yoğun.'
               }
               style={styles.composerField}
               value={composeBody}

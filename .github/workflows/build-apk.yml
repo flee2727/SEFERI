@@ -58,6 +58,19 @@ jobs:
           if ! grep -q "com.google.android.geo.API_KEY" android/app/src/main/AndroidManifest.xml; then
             sed -i 's/<\/application>/<meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSySEFERI_PLACEHOLDER_KEY"\/>\n  <\/application>/' android/app/src/main/AndroidManifest.xml
           fi
+          # Build a phone-focused APK: the target Android device is ARM64.
+          # Excluding emulator/legacy ABIs avoids bundling three extra native-library sets.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          marker = "    defaultConfig {"
+          if marker not in s:
+              raise SystemExit("Could not locate defaultConfig in generated app/build.gradle")
+          if 'abiFilters "arm64-v8a"' not in s:
+              s = s.replace(marker, marker + '\n        ndk { abiFilters "arm64-v8a" }', 1)
+          p.write_text(s)
+          PY
           # The hosted runner already provides Temurin 21. Foojay is only
           # needed to download a missing JDK; CI uses its installed JDK.
           # Avoid a separate Plugin Portal dependency for this optional resolver.
@@ -72,7 +85,7 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2 3; do
-            ./gradlew assembleDebug --no-daemon --refresh-dependencies --no-configure-on-demand && exit 0
+            ./gradlew assembleRelease --no-daemon --refresh-dependencies --no-configure-on-demand && exit 0
             echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
             sleep 15
           done
@@ -80,8 +93,8 @@ jobs:
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: SEFERI-WORKING-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: SEFERI-ARM64-RELEASE-APK
+          path: android/app/build/outputs/apk/release/*.apk
 
   firebase-rules:
     name: Firebase Emulator Security Tests

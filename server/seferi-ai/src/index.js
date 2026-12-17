@@ -137,7 +137,6 @@ async function loadAuthorizedContext(projectId, token, uid) {
     structuredQuery: {
       from: [{ collectionId: "trips" }],
       where: { compositeFilter: { op: "AND", filters } },
-      orderBy: [{ field: { fieldPath: "startTime" }, direction: "DESCENDING" }],
       limit: 10,
     },
   };

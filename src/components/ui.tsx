@@ -84,7 +84,6 @@ export function GlassCard({
   style,
   contentStyle,
   padding = 20,
-  tint,
   onPress,
 }: {
   children: ReactNode;

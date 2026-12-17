@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(4, 26, 36, 0.94)',
+    backgroundColor: '#F3F7FA',
   },
   legendItem: {
     flexDirection: 'row',
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   driverCard: { marginBottom: 8 },
   driverCardSelected: {
     borderColor: 'rgba(53, 224, 232, 0.36)',
-    backgroundColor: 'rgba(12, 48, 60, 0.7)',
+    backgroundColor: '#EAF4F6',
   },
   driverTop: {
     flexDirection: 'row',

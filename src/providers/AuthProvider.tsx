@@ -218,7 +218,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               return;
             }
           } catch (companyInitErr) {
-            console.warn('[auth] yönetici şirketi kurulamadı', companyInitErr);
+            const errorCode = companyInitErr && typeof companyInitErr === 'object' && 'code' in companyInitErr
+              ? String(companyInitErr.code)
+              : 'unknown';
+            console.warn('[auth] yönetici şirketi kurulamadı', { code: errorCode, error: companyInitErr });
+            setUser(null);
+            setProfileIssue(
+              errorCode === 'permission-denied'
+                ? 'Şirket kaydı Firebase güvenlik kuralları tarafından reddedildi. Kuralların güncel sürümünün yayımlanması gerekiyor. Hesabınız korunuyor; tekrar giriş yaptığınızda yeniden denenecek.'
+                : 'Şirket kaydı tamamlanamadı. Hesabınız korunuyor; bağlantınızı kontrol edip tekrar giriş yaptığınızda işlem yeniden denenecek.',
+            );
+            setStatus('profileRequired');
+            return;
           }
         }
 

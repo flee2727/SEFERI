@@ -41,10 +41,7 @@ export function ScreenBackground({
   return (
     <View style={[styles.screen, style]}>
       <LinearGradient colors={gradients.app} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={styles.glowTop} />
-      <View pointerEvents="none" style={styles.glowBottom} />
-      <View pointerEvents="none" style={styles.gridLineOne} />
-      <View pointerEvents="none" style={styles.gridLineTwo} />
+      <View pointerEvents="none" style={styles.ambientWash} />
       {children}
     </View>
   );
@@ -102,14 +99,7 @@ export function GlassCard({
 }) {
   const inner = (
     <>
-      <LinearGradient
-        colors={tint ?? gradients.glass}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <LiquidGlassSurface radius={radius.lg} interactive={interactive} />
-      <View pointerEvents="none" style={styles.cardHighlight} />
+      <View style={StyleSheet.absoluteFill} />
       <View style={[styles.cardContent, { padding }, contentStyle]}>{children}</View>
     </>
   );
@@ -624,6 +614,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     overflow: 'hidden',
   },
+  ambientWash: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 220,
+    backgroundColor: '#EDF4F7',
+  },
   glowTop: {
     position: 'absolute',
     top: -170,
@@ -681,7 +679,7 @@ const styles = StyleSheet.create({
     left: 18,
     right: 18,
     height: 1,
-    backgroundColor: 'rgba(202, 250, 255, 0.16)',
+    backgroundColor: '#E8EEF3',
   },
   cardContent: {
     position: 'relative',
@@ -731,7 +729,7 @@ const styles = StyleSheet.create({
   ghostButton: {
     minHeight: 40,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(108, 161, 180, 0.08)',
+    backgroundColor: '#F4F7FA',
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,
@@ -746,7 +744,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   iconButton: {
-    backgroundColor: 'rgba(136, 188, 204, 0.08)',
+    backgroundColor: '#F4F7FA',
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -953,7 +951,7 @@ const styles = StyleSheet.create({
   },
   field: {
     minHeight: 52,
-    backgroundColor: 'rgba(6, 29, 41, 0.72)',
+    backgroundColor: '#FFFFFF',
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -964,7 +962,7 @@ const styles = StyleSheet.create({
   },
   fieldFocused: {
     borderColor: colors.borderStrong,
-    backgroundColor: 'rgba(9, 40, 55, 0.82)',
+    backgroundColor: '#F7FBFC',
   },
   fieldError: {
     borderColor: 'rgba(255, 118, 149, 0.45)',

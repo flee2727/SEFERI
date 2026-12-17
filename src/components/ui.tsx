@@ -21,7 +21,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, gradients, radius, shadow, spacing } from '../design/theme';
 import { initials } from '../lib/utils';
-import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -87,7 +86,6 @@ export function GlassCard({
   padding = 20,
   tint,
   onPress,
-  interactive = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -95,7 +93,6 @@ export function GlassCard({
   padding?: number;
   tint?: readonly [string, string, ...string[]];
   onPress?: () => void;
-  interactive?: boolean;
 }) {
   const inner = (
     <>
@@ -666,8 +663,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    ...shadow,
+    shadowColor: '#17384D',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   cardPressed: {
     opacity: 0.86,
@@ -981,9 +983,9 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : null),
   },
   fieldHint: {
-    color: colors.textFaint,
-    fontSize: 10,
-    lineHeight: 15,
+    color: colors.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
     marginLeft: 2,
   },
   fieldErrorText: {

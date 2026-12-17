@@ -194,29 +194,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!mounted || requestId !== currentRequest) return;
         const profile = profileSnapshot.data();
 
-        if (profile?.accountStatus === 'pending' && profile?.requestedRole === 'manager' && profile?.requestedCompanyName) {
+        if (profile?.accountStatus === 'pending' && profile?.requestedRole === 'manager') {
+          const requestedCompanyName =
+            typeof profile.requestedCompanyName === 'string' ? profile.requestedCompanyName.trim() : '';
+          if (requestedCompanyName.length < 2) {
+            console.warn('[auth] yönetici başvurusu eksik şirket adı içeriyor', {
+              profileExists: profileSnapshot.exists(),
+              accountStatus: profile.accountStatus,
+              requestedRole: profile.requestedRole,
+              hasRequestedCompanyName: requestedCompanyName.length > 0,
+            });
+            setUser(null);
+            setProfileIssue('Şirket yetkilisi başvurunuz bulundu ancak şirket adı kaydı eksik. Hesabınız korunuyor; destek ekibinin şirket profilinizi düzeltmesi gerekiyor.');
+            setStatus('profileRequired');
+            return;
+          }
+
           try {
             await registerCompanyWithManager({
               managerUid: firebaseUser.uid,
               managerName: profile.name ?? firebaseUser.displayName ?? 'Şirket Yetkilisi',
-              companyName: profile.requestedCompanyName,
+              companyName: requestedCompanyName,
             });
             const refreshedSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
             const refreshedData = refreshedSnap.data();
-            if (refreshedData?.accountStatus === 'active') {
+            const refreshedCode =
+              typeof refreshedData?.companyCode === 'string' ? refreshedData.companyCode.trim() : '';
+            const refreshedName =
+              typeof refreshedData?.companyName === 'string' ? refreshedData.companyName.trim() : '';
+            const refreshedManagerName =
+              typeof refreshedData?.name === 'string' ? refreshedData.name.trim() : '';
+            if (
+              refreshedSnap.exists()
+              && refreshedData?.accountStatus === 'active'
+              && refreshedData?.role === 'manager'
+              && refreshedCode.length >= 3
+              && refreshedName.length >= 2
+              && refreshedManagerName.length >= 2
+            ) {
               setProfileIssue(null);
               setUser({
                 id: firebaseUser.uid,
-                name: refreshedData.name,
+                name: refreshedManagerName,
                 email: firebaseUser.email ?? '',
                 role: 'manager',
-                companyCode: refreshedData.companyCode,
-                companyName: refreshedData.companyName,
+                companyCode: refreshedCode,
+                companyName: refreshedName,
                 createdAt: refreshedData.createdAt ?? new Date().toISOString(),
               });
               setStatus('signedIn');
               return;
             }
+
+            console.warn('[auth] şirket oluşturuldu ancak yönetici profili eksik', {
+              profileExists: refreshedSnap.exists(),
+              accountStatus: refreshedData?.accountStatus ?? null,
+              role: refreshedData?.role ?? null,
+              hasCompanyCode: refreshedCode.length >= 3,
+              hasCompanyName: refreshedName.length >= 2,
+              hasManagerName: refreshedManagerName.length >= 2,
+            });
+            setUser(null);
+            setProfileIssue('Şirket kaydı tamamlandı ancak yönetici profilinizde eksik bilgi var. Hesabınız korunuyor; destek ekibinin profil kaydını tamamlaması gerekiyor.');
+            setStatus('profileRequired');
+            return;
           } catch (companyInitErr) {
             const errorCode = companyInitErr && typeof companyInitErr === 'object' && 'code' in companyInitErr
               ? String(companyInitErr.code)
@@ -241,11 +282,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const roleIsValid = role === 'driver' || role === 'manager';
 
         if (!profileSnapshot.exists() || !accountIsActive || !roleIsValid || !companyCode || !companyName || !name) {
+          console.warn('[auth] etkin kullanıcı profili doğrulanamadı', {
+            profileExists: profileSnapshot.exists(),
+            accountStatus: profile?.accountStatus ?? null,
+            role: profile?.role ?? null,
+            hasCompanyCode: companyCode.length > 0,
+            hasCompanyName: companyName.length > 0,
+            hasName: name.length > 0,
+            requestedRole: profile?.requestedRole ?? null,
+            hasRequestedCompanyName:
+              typeof profile?.requestedCompanyName === 'string' && profile.requestedCompanyName.trim().length > 0,
+          });
           setUser(null);
           const isPendingApproval = profile?.accountStatus === 'pending';
-          setProfileIssue(isPendingApproval
-            ? 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.'
-            : 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.');
+          let issue = 'Hesabınız doğrulandı ancak etkin şirket profili bulunamadı. Şirket yetkilinizle iletişime geçin.';
+          if (!profileSnapshot.exists()) {
+            issue = 'Firebase hesabınız doğrulandı ancak kullanıcı profil kaydınız bulunamadı. Hesabınız korunuyor; destek ekibinin profil kaydını oluşturması gerekiyor.';
+          } else if (isPendingApproval && profile?.requestedRole === 'manager') {
+            issue = 'Şirket yetkilisi başvurunuz henüz tamamlanmadı. Şirket adı kaydı eksik veya şirket oluşturma işlemi beklemede.';
+          } else if (isPendingApproval) {
+            issue = 'E-posta adresiniz doğrulandı. Şirket yetkilisi başvurunuzu onayladığında filoya erişiminiz açılacaktır.';
+          } else if (!accountIsActive) {
+            issue = 'Kullanıcı profiliniz henüz etkin değil. Şirket yetkilinizin veya destek ekibinin hesabınızı kontrol etmesi gerekiyor.';
+          } else if (!roleIsValid) {
+            issue = 'Kullanıcı profilinizde geçerli bir şirket rolü bulunamadı. Destek ekibinin rol kaydınızı kontrol etmesi gerekiyor.';
+          } else if (!companyCode || !companyName) {
+            issue = 'Şirket profilinizde şirket kodu veya şirket adı eksik. Hesabınız korunuyor; destek ekibinin şirket kaydını tamamlaması gerekiyor.';
+          } else if (!name) {
+            issue = 'Kullanıcı profilinizde ad soyad bilgisi eksik. Destek ekibinin profil kaydınızı tamamlaması gerekiyor.';
+          }
+          setProfileIssue(issue);
           setStatus('profileRequired');
           return;
         }

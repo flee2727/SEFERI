@@ -328,10 +328,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             ? profile.createdAt
             : firebaseUser.metadata.creationTime ?? new Date().toISOString(),
         });
-      } catch {
+      } catch (error) {
+        const errorCode = error && typeof error === 'object' && 'code' in error
+          ? String(error.code)
+          : 'unknown';
+        console.warn('[auth] Firestore kullanıcı profili doğrulanamadı', {
+          code: errorCode,
+          message: error instanceof Error ? error.message : 'unknown',
+        });
         if (!mounted || requestId !== currentRequest) return;
         setUser(null);
-        setProfileIssue('Şirket profiliniz güvenli biçimde doğrulanamadı. Bağlantınızı kontrol edip yeniden giriş yapın.');
+        const issue = errorCode === 'permission-denied' || errorCode === 'firestore/permission-denied'
+          ? 'Firebase güvenlik kuralları kullanıcı profilinizi okumaya izin vermedi. Hesabınız korunuyor; güvenlik kurallarının canlı projede kontrol edilmesi gerekiyor.'
+          : errorCode === 'unavailable' || errorCode === 'firestore/unavailable'
+            ? 'Firebase sunucusuna şu anda ulaşılamıyor. İnternet bağlantınızı kontrol edip tekrar deneyin.'
+            : 'Kullanıcı profiliniz doğrulanamadı. Hesabınız korunuyor; hata kaydı destek ekibinin sorunu belirlemesine yardımcı olacak.';
+        setProfileIssue(issue);
         setStatus('profileRequired');
         return;
       }

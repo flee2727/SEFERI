@@ -29,7 +29,7 @@ Ayrıca `package.json`, `firebase.json`, `firestore.indexes.json`, `app.json` ve
 - Yol asistanı: Google Maps'e güzergâh aktarımı var; SEFERÎ canlı trafik, rota alternatifleri veya doğrulanmış ETA üretmiyor.
 - AI: Firebase ID token ile korumalı sunucu proxy istemcisi var. `EXPO_PUBLIC_SEFERI_ASSISTANT_URL` yapılandırılmadıkça yanıt vermez; sunucu, token doğrulama, rol/şirket veri kapsamı ve rate limit henüz sağlanmış değil.
 - GPS: arka plan konum servisi kodda mevcut; gerçek cihazda izinler, görev sürekliliği, pil etkisi ve şirket yöneticisine canlı aktarım uçtan uca test edilmedi. Harita görünümü özel çizilmiş görsel katmandır; harita sağlayıcısından gerçek yol tabanı olarak sunulmamalı.
-- Firestore/Storage: yeni kurallar kaynakta mevcut ve erişim kapsamı incelendi; canlıya dağıtılmadı. Kaynakta Firebase Emulator yapılandırması veya otomatik rules-unit-testing paketi bulunmuyor; bu nedenle izin testleri çalıştırılamadı ve kuralların derleyici/emülatör doğrulaması yapılmış sayılamaz.
+- Firestore/Storage: yeni kurallar kaynakta mevcut ve erişim kapsamı incelendi; canlıya dağıtılmadı. İlk denetimde Emulator test altyapısı yoktu. 17 Aralık'ta yerel Emulator yapılandırması ve CI güvenlik testi eklendi; sonuçlar aşağıdaki güncel doğrulama bölümünde raporlanır.
 
 ## Test kapsamı dışı / cihaz gerektiren
 
@@ -48,3 +48,13 @@ Bu kontroller tamamlanmadan sürümün üretime hazır olduğu söylenemez.
 - `master` değiştirilmedi ve PR birleştirilmedi.
 - Firestore/Storage kuralları canlıya dağıtılmadı.
 - Hiçbir test için gerçek kullanıcı verisi değiştirilmedi.
+
+## 17 Aralık — Firebase güvenlik testi altyapısı
+
+- `firebase.json` içine Firestore (8080) ve Storage (9199) Emulator portları eklendi; Emulator UI kapalıdır.
+- `tests/firebase-rules.test.mjs` eklendi. Testler yalnızca sentetik `demo-seferi-rules` projesini kullanır; gerçek Firebase projesine bağlanmaz.
+- Kapsam: kullanıcının kendi profilini okuması, başka kullanıcının profilini okuyamaması, şirketler arası Firestore erişim sınırı, yönetici belge yükleme izni, sürücünün belge yükleyememesi, sürücünün yalnızca paylaşılmış/tamamlanmış belgeyi okuyabilmesi.
+- GitHub Actions içine bağımsız `Firebase Emulator Security Tests` işi eklendi. Test araçları CI içinde geçici kurulur; uygulamanın üretim bağımlılık listesi ve lockfile değiştirilmez.
+- Bu altyapı canlı Firestore/Storage kurallarını dağıtmaz ve gerçek kullanıcı verisine erişmez.
+
+**Doğrulama durumu:** Test dosyası ve CI işi eklendi. GitHub Actions sonucu tamamlanmadan testlerin geçtiği iddia edilmez. Bu beş test, tüm Firestore/Storage kurallarının kapsamlı güvenlik denetimi yerine başlangıç regresyon setidir; yeni kural/özellikler için kapsam genişletilmelidir.

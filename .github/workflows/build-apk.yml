@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: seferi-ci-${{ github.head_ref || github.ref_name }}
+  # Keep push and pull_request runs independent; otherwise they cancel each other on the same branch.
+  group: seferi-ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:

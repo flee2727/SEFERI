@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   weekCard: {
-    backgroundColor: 'rgba(9, 32, 44, 0.58)',
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,

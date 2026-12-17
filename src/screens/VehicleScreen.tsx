@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
   identityCell: {
     flex: 1,
     borderRadius: 10,
-    backgroundColor: 'rgba(3, 21, 30, 0.5)',
+    backgroundColor: colors.surfaceLight,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 9,

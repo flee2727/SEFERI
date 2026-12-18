@@ -68,7 +68,7 @@ export function RouteAssistantScreen() {
           <Text style={styles.fieldLabel}>VARIŞ</Text>
           <TextInput value={destination} onChangeText={setDestination} placeholder="Örn. Ankara" placeholderTextColor={colors.textFaint} style={styles.input} />
           <Pressable onPress={() => void openNavigation()} style={styles.action}>
-            <Ionicons name="navigate" size={17} color={colors.backgroundDeep} />
+            <Ionicons name="navigate" size={17} color={colors.onPrimary} />
             <Text style={styles.actionText}>Haritada güzergâhı aç</Text>
           </Pressable>
         </GlassCard>
@@ -78,7 +78,7 @@ export function RouteAssistantScreen() {
           <Text style={styles.cardSub}>Sefer, araç ve bakım sorularını yalnızca hesabının erişebildiği verilerle yanıtlamak üzere tasarlandı. API anahtarı uygulamaya gömülmez.</Text>
           <TextInput value={question} onChangeText={setQuestion} multiline placeholder="Örn. Bir sonraki bakım tarihim ne zaman?" placeholderTextColor={colors.textFaint} style={[styles.input, { minHeight: 72, textAlignVertical: 'top', paddingTop: 11 }]} />
           <Pressable disabled={asking || !question.trim()} onPress={() => void askAssistant()} style={[styles.action, (asking || !question.trim()) && { opacity: 0.45 }]}>
-            <Ionicons name="sparkles-outline" size={17} color={colors.backgroundDeep} />
+            <Ionicons name="sparkles-outline" size={17} color={colors.onPrimary} />
             <Text style={styles.actionText}>{asking ? 'Yanıt hazırlanıyor…' : 'Asistana sor'}</Text>
           </Pressable>
           {assistantAnswer ? <Text style={styles.answerText}>{assistantAnswer}</Text> : null}
@@ -114,10 +114,10 @@ const styles = StyleSheet.create({
   providerBadge: { borderRadius: 8, paddingHorizontal: 7, paddingVertical: 5, backgroundColor: 'rgba(91,231,196,0.12)' },
   providerBadgeText: { color: colors.success, fontSize: 7, fontWeight: '900' },
   fieldLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  input: { minHeight: 44, borderRadius: 11, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, color: colors.text, fontSize: 11, backgroundColor: 'rgba(1,10,16,0.4)' },
+  input: { minHeight: 44, borderRadius: 11, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, color: colors.text, fontSize: 11, backgroundColor: colors.surfaceLight },
   action: { minHeight: 44, borderRadius: 12, backgroundColor: colors.turquoise, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
-  actionText: { color: colors.backgroundDeep, fontSize: 10, fontWeight: '900' },
-  answerText: { color: colors.text, fontSize: 10, lineHeight: 17, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceLight },
+  actionText: { color: colors.onPrimary, fontSize: 10, fontWeight: '900' },
+  answerText: { color: colors.text, fontSize: 13, lineHeight: 19, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceLight },
   vehiclePlate: { color: colors.text, fontSize: 15, fontWeight: '900' },
   assignmentText: { color: colors.turquoise, fontSize: 9, fontWeight: '700', marginTop: 6 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginBottom: 24 },

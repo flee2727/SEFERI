@@ -300,7 +300,7 @@ export function ReportsScreen() {
             </View>
           </View>
           <Pressable disabled={savingFuel || vehicles.length === 0} onPress={() => void saveFuelEntry()} style={[styles.fuelSaveButton, (savingFuel || vehicles.length === 0) && styles.fuelSaveButtonDisabled]}>
-            <Ionicons name="add-circle-outline" size={17} color={colors.backgroundDeep} />
+            <Ionicons name="add-circle-outline" size={17} color={colors.onPrimary} />
             <Text style={styles.fuelSaveText}>{savingFuel ? 'Kaydediliyor…' : 'Yakıt fişini kaydet'}</Text>
           </Pressable>
           <View style={styles.fuelTotalsRow}>
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
   fuelInput: { minHeight: 40, borderRadius: 10, paddingHorizontal: 9, color: colors.text, fontSize: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceLight },
   fuelSaveButton: { minHeight: 42, borderRadius: 11, backgroundColor: colors.turquoise, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   fuelSaveButtonDisabled: { opacity: 0.45 },
-  fuelSaveText: { color: colors.backgroundDeep, fontSize: 10, fontWeight: '900' },
+  fuelSaveText: { color: colors.onPrimary, fontSize: 10, fontWeight: '900' },
   fuelTotalsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border, borderBottomWidth: 1, borderBottomColor: colors.border },
   fuelTotalLabel: { color: colors.textFaint, fontSize: 7, fontWeight: '900' },
   fuelTotalValue: { color: colors.turquoise, fontSize: 14, fontWeight: '900', marginTop: 3 },

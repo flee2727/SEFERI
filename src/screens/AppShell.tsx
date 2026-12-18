@@ -129,10 +129,11 @@ export function AppShell() {
   }
 
   const userId = user.id;
-  const activeTab = tabSelection?.userId === user.id
+  const allowedTabs = user.role === 'manager' ? managerTabs : driverTabs;
+  const activeTab = tabSelection?.userId === user.id && allowedTabs.some((item) => item.key === tabSelection.tab)
     ? tabSelection.tab
     : user.role === 'manager' ? 'live' : 'home';
-  const tripActive = activeTripUserId === user.id;
+  const tripActive = user.role === 'driver' && activeTripUserId === user.id;
   const selectTab = (tab: TabKey) => setTabSelection({ userId: user.id, tab });
 
   const isManager = user.role === 'manager';

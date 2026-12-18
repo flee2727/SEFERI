@@ -36,6 +36,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
   const { vehicles, trips, assignments, unreadCount, fuelStations } = useFleet();
   const insets = useSafeAreaInsets();
 
+  const isDemo = user?.id.startsWith('usr_demo_') ?? false;
   const myVehicle = vehicles.find((vehicle) => vehicle.driverId === user?.id);
   const assignment = assignments
     .filter((item) => item.driverId === user?.id && item.status === 'assigned')
@@ -99,7 +100,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
 
         <GlassCard padding={0} style={styles.heroCard} tint={gradients.hero}>
           <LinearGradient
-            colors={['rgba(59, 241, 240, 0.10)', 'rgba(6, 29, 41, 0.00)']}
+            colors={['rgba(36,37,40,0.035)', 'rgba(36,37,40,0.00)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -108,13 +109,10 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             <View style={styles.heroTop}>
               <Pill
                 dot
-                label={assignment ? 'SEFER ATANDI' : 'SEFERE HAZIR'}
-                tone={assignment ? 'info' : 'success'}
+                label={assignment ? 'SEFER ATANDI' : myVehicle ? 'ARAÇ ATANDI' : 'ARAÇ BEKLENİYOR'}
+                tone={assignment ? 'info' : myVehicle ? 'success' : 'neutral'}
               />
-              <View style={styles.heroWeather}>
-                <Ionicons color={colors.sky} name="partly-sunny-outline" size={14} />
-                <Text style={styles.heroWeatherText}>18°C • İstanbul</Text>
-              </View>
+              {isDemo ? <Pill label="DEMO" tone="neutral" /> : null}
             </View>
 
             <View style={styles.vehicleLine}>
@@ -126,7 +124,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
                 </Text>
               </View>
               <View style={styles.truckBadge}>
-                <Ionicons color={colors.ice} name="bus-outline" size={28} />
+                <Ionicons color={colors.textSecondary} name="bus-outline" size={28} />
               </View>
             </View>
 
@@ -179,7 +177,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             label="SÜRÜŞ SKORU"
             tone={avgScore >= 85 ? 'success' : avgScore >= 70 ? 'warning' : 'danger'}
             unit="/100"
-            value={avgScore || '—'}
+            value={monthTrips.length ? avgScore : '—'}
           />
           <MetricTile
             footer={`${monthTrips.length} sefer`}
@@ -200,7 +198,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             value={formatMoney(monthCost, true)}
           />
           <MetricTile
-            footer="Bu ay ortalaması"
+            footer="Bu ay toplamı"
             icon="leaf-outline"
             label="KARBON"
             tone="success"
@@ -358,7 +356,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   unreadText: {
-    color: colors.backgroundDeep,
+    color: colors.onPrimary,
     fontSize: 8,
     fontWeight: '900',
   },
@@ -397,7 +395,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
   },
   heroPlate: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 27,
     fontWeight: '900',
     letterSpacing: 1,

@@ -356,7 +356,7 @@ export function FleetScreen() {
           eyebrow="FİLO YÖNETİMİ"
           right={
             <Pressable onPress={openAdd} style={styles.addHeaderButton} hitSlop={6}>
-              <Ionicons color={colors.backgroundDeep} name="add" size={20} />
+              <Ionicons color={colors.onPrimary} name="add" size={20} />
             </Pressable>
           }
           subtitle={`${user?.companyName ?? 'Filo'} • araç tanımlama, atama ve bakım takibi.`}
@@ -1072,7 +1072,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   plateText: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 14,
     fontWeight: '900',
     letterSpacing: 0.8,

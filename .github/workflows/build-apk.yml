@@ -47,6 +47,8 @@ jobs:
           git push
       - name: Validate AI Worker syntax
         run: node --check server/seferi-ai/src/index.js
+      - name: Domain regression tests
+        run: node --test tests/domain.test.mjs
       - name: TypeScript
         run: npx tsc --noEmit
       - name: ESLint
@@ -61,6 +63,10 @@ jobs:
         run: |
           npx expo prebuild --platform android --clean --no-install
           sed -i 's/newArchEnabled=false/newArchEnabled=true/g' android/gradle.properties || true
+          grep -Fx 'android.enableMinifyInReleaseBuilds=false' android/gradle.properties
+          grep -Fx 'android.enableShrinkResourcesInReleaseBuilds=false' android/gradle.properties
+          test "$(grep -c '^android.enableMinifyInReleaseBuilds=' android/gradle.properties)" -eq 1
+          test "$(grep -c '^android.enableShrinkResourcesInReleaseBuilds=' android/gradle.properties)" -eq 1
           # Never inject a fake Google Maps API key into the Android manifest.
           # A missing Maps key should only disable map tiles, not compromise app startup.
           if grep -q "AIzaSySEFERI_PLACEHOLDER_KEY" android/app/src/main/AndroidManifest.xml; then
@@ -118,14 +124,6 @@ jobs:
             exit 1
           fi
           sha256sum dist/SEFERI-ANDROID-ARM64.apk
-      - name: Upload the single installable Android APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: SEFERI-ANDROID-APK
-          path: dist/SEFERI-ANDROID-ARM64.apk
-          if-no-files-found: error
-          retention-days: 14
       # The production artifact stays ARM64-only. Build a temporary x86_64
       # copy solely so CI can install and launch the same app on its Android emulator.
       - name: Build temporary x86_64 startup-smoke APK
@@ -166,8 +164,23 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 1800
-          script: |
-            set -euo pipefail; adb devices; adb install -r dist/SEFERI-STARTUP-SMOKE-X86_64.apk; adb logcat -c; adb shell monkey -p com.seferi.fleet -c android.intent.category.LAUNCHER 1; sleep 25; pid="$(adb shell pidof com.seferi.fleet | tr -d '\r' || true)"; adb logcat -d -b crash > dist/startup-crash.log; if [ -z "$pid" ] || grep -q 'Process: com.seferi.fleet,' dist/startup-crash.log; then cat dist/startup-crash.log; adb logcat -d -t 1200; exit 1; fi; adb shell dumpsys activity activities > dist/startup-activities.txt; if ! grep -E '(mResumedActivity|topResumedActivity).*com\.seferi\.fleet/' dist/startup-activities.txt; then cat dist/startup-activities.txt; exit 1; fi; echo "SEFERI stayed alive and resumed for 25 seconds after launch."
+          script: bash scripts/android-startup-smoke.sh
+      - name: Upload startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SEFERI-startup-diagnostics
+          path: dist/startup-*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload the single installable Android APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SEFERI-ANDROID-APK
+          path: dist/SEFERI-ANDROID-ARM64.apk
+          if-no-files-found: error
+          retention-days: 14
 
   firebase-rules:
     name: Firebase Emulator Security Tests

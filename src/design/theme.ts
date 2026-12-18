@@ -2,27 +2,28 @@ import { Platform } from 'react-native';
 
 /**
  * SEFERÎ tasarım tokenları.
- * Açık, ferah yüzeyler; ölçülü lacivert ve turkuaz vurgular.
+ * Siyah-beyaz yüzeyler; okunaklı metinler ve anlamlı durum renkleri.
  */
 export const colors = {
-  background: '#F4F7FA',
-  backgroundDeep: '#123047',
-  backgroundSoft: '#EAF0F5',
+  background: '#F5F5F4',
+  backgroundDeep: '#101114',
+  backgroundSoft: '#EBEBEA',
   surface: '#FFFFFF',
   surfaceStrong: '#FFFFFF',
-  surfaceLight: '#F8FAFC',
-  border: '#E1E8EF',
-  borderStrong: '#9CCBD0',
-  turquoise: '#087F8C',
-  turquoiseDeep: '#086B78',
-  turquoiseDark: '#07545F',
-  sky: '#2586B8',
-  ice: '#E4F5F6',
+  surfaceLight: '#FAFAF9',
+  border: '#E0E0DF',
+  borderStrong: '#9A9A99',
+  turquoise: '#242528',
+  turquoiseDeep: '#17181A',
+  turquoiseDark: '#101114',
+  sky: '#51535A',
+  ice: '#E9E9E8',
   white: '#FFFFFF',
-  text: '#172B3A',
-  textSecondary: '#43596B',
-  textMuted: '#647789',
-  textFaint: '#8191A0',
+  onPrimary: '#FFFFFF',
+  text: '#161719',
+  textSecondary: '#424449',
+  textMuted: '#606168',
+  textFaint: '#686A70',
   success: '#16845B',
   successSoft: '#E5F4EC',
   warning: '#A96A08',
@@ -38,22 +39,22 @@ export const colors = {
 } as const;
 
 export const gradients = {
-  app: ['#F8FAFC', '#F1F5F8', '#EAF0F5'] as const,
-  hero: ['#155B68', '#124756', '#103746'] as const,
-  primary: ['#16A0A5', '#087F8C', '#086B78'] as const,
-  turquoise: ['#16A0A5', '#087F8C'] as const,
-  dark: ['#183E52', '#102E40'] as const,
-  glass: ['#FFFFFF', '#F8FAFC'] as const,
+  app: ['#FAFAF9', '#F4F4F3', '#EBEBEA'] as const,
+  hero: ['#FDFDFC', '#F7F7F6', '#F0F0EF'] as const,
+  primary: ['#34363A', '#242528', '#17181A'] as const,
+  turquoise: ['#34363A', '#242528'] as const,
+  dark: ['#28292D', '#121315'] as const,
+  glass: ['#FFFFFF', '#FAFAF9'] as const,
   danger: ['#E56A78', '#C34455'] as const,
   success: ['#32A879', '#16845B'] as const,
   gold: ['#F2C66D', '#D79A32'] as const,
-  mapSky: ['#E8F3F8', '#D6EAF0', '#B9DDE4'] as const,
+  mapSky: ['#F2F2F1', '#E7E7E5', '#D5D5D2'] as const,
 } as const;
 
 export const radius = {
   sm: 10,
-  md: 16,
-  lg: 22,
+  md: 14,
+  lg: 18,
   xl: 28,
   xxl: 34,
   full: 999,
@@ -82,7 +83,7 @@ export const shadow = Platform.select({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },
-  android: { elevation: 4 },
+  android: { elevation: 2 },
   default: {},
 });
 

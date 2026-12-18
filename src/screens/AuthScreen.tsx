@@ -151,26 +151,12 @@ export function AuthScreen() {
         >
           <View style={styles.topBar}>
             <AppLogo />
-            <View style={styles.statusPill}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>GÜVENLİ</Text>
-            </View>
+            <Pill label="FİLO YÖNETİMİ" tone="neutral" />
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.heroKicker}>FİLO OPERASYON PLATFORMU</Text>
-            <Text style={styles.heroTitle}>
-              Sınırları değil,{'\n'}
-              <Text style={styles.heroTitleAccent}>seferleri yönet.</Text>
-            </Text>
-            <Text style={styles.heroSubtitle}>
-              Sürüş güvenliği, sefer kayıtları ve filo araçları tek bir akıllı merkezde.
-            </Text>
-            <View style={styles.heroFeatures}>
-              <Pill icon="shield-checkmark-outline" label="E-posta doğrulama" tone="turquoise" />
-              <Pill icon="location-outline" label="Canlı GPS" tone="info" />
-              <Pill icon="snow-outline" label="Soğuk zincir" tone="violet" />
-            </View>
+            <Text style={styles.heroTitle}>{isLogin ? 'Hesabınıza giriş yapın' : 'Filo hesabı oluşturun'}</Text>
+            <Text style={styles.heroSubtitle}>{isLogin ? 'Şirket hesabınızla devam edin veya demo ortamını keşfedin.' : 'Şirket rolünüzü seçin ve hesap bilgilerinizi girin.'}</Text>
           </View>
 
           <GlassCard padding={20} style={styles.authCard}>
@@ -224,7 +210,7 @@ export function AuthScreen() {
                         <Text style={styles.roleSubtitle}>{option.subtitle}</Text>
                         {active ? (
                           <View style={styles.roleCheck}>
-                            <Ionicons color={colors.backgroundDeep} name="checkmark" size={10} />
+                            <Ionicons color={colors.onPrimary} name="checkmark" size={10} />
                           </View>
                         ) : null}
                       </Pressable>
@@ -433,8 +419,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.1,
   },
   hero: {
-    marginTop: 34,
-    marginBottom: 24,
+    marginTop: 28,
+    marginBottom: 20,
   },
   heroKicker: {
     color: colors.turquoise,
@@ -445,8 +431,8 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     color: colors.text,
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: '900',
     letterSpacing: -1.2,
   },
@@ -455,9 +441,9 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     color: colors.textMuted,
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 10,
     maxWidth: 330,
   },
   heroFeatures: {

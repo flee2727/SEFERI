@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "seferi",
+    "name": "SEFERÎ",
     "slug": "seferi",
     "scheme": "seferi",
     "version": "1.0.0",
@@ -31,7 +31,8 @@
         }
       ],
       "expo-router",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "./plugins/withStableAndroidRelease.cjs"
     ],
     "android": {
       "permissions": [

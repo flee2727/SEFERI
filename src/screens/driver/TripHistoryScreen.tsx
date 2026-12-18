@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   signatureValue: {
-    color: colors.ice,
+    color: colors.text,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.6,

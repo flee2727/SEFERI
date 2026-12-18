@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   plateText: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: 1,
@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   identityValue: {
-    color: colors.ice,
+    color: colors.text,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.6,

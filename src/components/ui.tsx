@@ -84,6 +84,7 @@ export function GlassCard({
   style,
   contentStyle,
   padding = 20,
+  tint,
   onPress,
 }: {
   children: ReactNode;
@@ -96,7 +97,7 @@ export function GlassCard({
 }) {
   const inner = (
     <>
-      <View style={StyleSheet.absoluteFill} />
+      {tint ? <LinearGradient colors={tint} style={StyleSheet.absoluteFill} /> : null}
       <View style={[styles.cardContent, { padding }, contentStyle]}>{children}</View>
     </>
   );
@@ -139,6 +140,8 @@ export function PrimaryButton({
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: blocked, busy: loading }}
       disabled={blocked}
       onPress={() => {
         tapFeedback();
@@ -160,10 +163,10 @@ export function PrimaryButton({
       />
       <View pointerEvents="none" style={styles.buttonSheen} />
       {loading ? (
-        <ActivityIndicator color={colors.backgroundDeep} size="small" />
+        <ActivityIndicator color={colors.onPrimary} size="small" />
       ) : (
         <>
-          {icon ? <Ionicons color={colors.backgroundDeep} name={icon} size={18} /> : null}
+          {icon ? <Ionicons color={colors.onPrimary} name={icon} size={18} /> : null}
           <Text style={[styles.primaryButtonText, compact && styles.primaryButtonTextCompact]}>{title}</Text>
         </>
       )}
@@ -234,7 +237,7 @@ export function IconButton({
 type PillTone = 'turquoise' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'violet';
 
 const pillPalette: Record<PillTone, { bg: string; fg: string }> = {
-  turquoise: { bg: 'rgba(53, 224, 232, 0.13)', fg: colors.turquoise },
+  turquoise: { bg: 'rgba(36,37,40,0.08)', fg: colors.turquoise },
   success: { bg: colors.successSoft, fg: colors.success },
   warning: { bg: colors.warningSoft, fg: colors.warning },
   danger: { bg: colors.dangerSoft, fg: colors.danger },
@@ -376,7 +379,7 @@ export function ProgressBar({
   height?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  const clamped = Math.max(0, Math.min(100, value));
+  const clamped = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   const palette = pillPalette[tone];
   return (
     <View style={[styles.progressTrack, { height }, style]}>
@@ -427,7 +430,7 @@ export function AppLogo({ compact = false }: { compact?: boolean }) {
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <Ionicons color={colors.backgroundDeep} name="navigate" size={compact ? 18 : 24} />
+        <Ionicons color={colors.onPrimary} name="navigate" size={compact ? 18 : 24} />
       </View>
       <View>
         <Text style={[styles.logoText, compact && styles.logoTextCompact]}>SEFERÎ</Text>
@@ -471,6 +474,8 @@ export function TextField({
       >
         {icon ? <Ionicons color={focused ? colors.turquoise : colors.textFaint} name={icon} size={18} /> : null}
         <TextInput
+          {...props}
+          accessibilityLabel={props.accessibilityLabel ?? label}
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.turquoise}
           cursorColor={colors.turquoise}
@@ -484,10 +489,9 @@ export function TextField({
             props.onBlur?.(event);
           }}
           secureTextEntry={secure && !visible}
-          {...props}
         />
         {secure ? (
-          <Pressable onPress={() => setVisible((current) => !current)} hitSlop={10}>
+          <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Şifreyi gizle' : 'Şifreyi göster'} onPress={() => setVisible((current) => !current)} hitSlop={10}>
             <Ionicons color={colors.textMuted} name={visible ? 'eye-off-outline' : 'eye-outline'} size={18} />
           </Pressable>
         ) : null}
@@ -533,7 +537,7 @@ export function ToggleRow({
           tapFeedback();
           onValueChange(next);
         }}
-        trackColor={{ false: 'rgba(115, 151, 165, 0.24)', true: 'rgba(53, 224, 232, 0.5)' }}
+        trackColor={{ false: 'rgba(115, 151, 165, 0.24)', true: 'rgba(36,37,40,0.65)' }}
         thumbColor={value ? colors.ice : colors.textMuted}
         ios_backgroundColor="rgba(115, 151, 165, 0.24)"
       />
@@ -617,7 +621,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 220,
-    backgroundColor: '#EDF4F7',
+    backgroundColor: colors.background,
   },
   glowTop: {
     position: 'absolute',
@@ -665,11 +669,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    shadowColor: '#17384D',
-    shadowOpacity: 0.06,
+    shadowColor: '#17181A',
+    shadowOpacity: 0.04,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    elevation: 1,
   },
   cardPressed: {
     opacity: 0.86,
@@ -681,7 +685,7 @@ const styles = StyleSheet.create({
     left: 18,
     right: 18,
     height: 1,
-    backgroundColor: '#E8EEF3',
+    backgroundColor: colors.border,
   },
   cardContent: {
     position: 'relative',
@@ -705,7 +709,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   primaryButtonText: {
-    color: colors.backgroundDeep,
+    color: colors.onPrimary,
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 0.3,
@@ -731,7 +735,7 @@ const styles = StyleSheet.create({
   ghostButton: {
     minHeight: 40,
     borderRadius: radius.md,
-    backgroundColor: '#F4F7FA',
+    backgroundColor: colors.surfaceLight,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,
@@ -746,7 +750,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   iconButton: {
-    backgroundColor: '#F4F7FA',
+    backgroundColor: colors.surfaceLight,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -793,9 +797,9 @@ const styles = StyleSheet.create({
   },
   sectionSubtitle: {
     color: colors.textMuted,
-    fontSize: 11,
+    fontSize: 13,
     marginTop: 3,
-    lineHeight: 16,
+    lineHeight: 19,
   },
   sectionAction: {
     color: colors.turquoise,
@@ -814,9 +818,9 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     color: colors.textMuted,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.9,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
     flex: 1,
   },
@@ -924,7 +928,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   logoText: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 22,
     fontWeight: '900',
     letterSpacing: 4,
@@ -964,7 +968,7 @@ const styles = StyleSheet.create({
   },
   fieldFocused: {
     borderColor: colors.borderStrong,
-    backgroundColor: '#F7FBFC',
+    backgroundColor: colors.surfaceLight,
   },
   fieldError: {
     borderColor: 'rgba(255, 118, 149, 0.45)',
@@ -1021,7 +1025,7 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 21,
-    backgroundColor: 'rgba(53, 224, 232, 0.09)',
+    backgroundColor: 'rgba(36,37,40,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(53, 224, 232, 0.16)',
     alignItems: 'center',
@@ -1057,7 +1061,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   countBadgeText: {
-    color: colors.backgroundDeep,
+    color: colors.onPrimary,
     fontSize: 8,
     fontWeight: '900',
   },

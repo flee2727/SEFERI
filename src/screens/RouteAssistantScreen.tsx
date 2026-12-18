@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
   providerBadgeText: { color: colors.success, fontSize: 7, fontWeight: '900' },
   fieldLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   input: { minHeight: 44, borderRadius: 11, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, color: colors.text, fontSize: 11, backgroundColor: colors.surfaceLight },
-  action: { minHeight: 44, borderRadius: 12, backgroundColor: colors.turquoise, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
+  action: { minHeight: 44, borderRadius: 12, backgroundColor: colors.action, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
   actionText: { color: colors.onPrimary, fontSize: 10, fontWeight: '900' },
   answerText: { color: colors.text, fontSize: 13, lineHeight: 19, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceLight },
   vehiclePlate: { color: colors.text, fontSize: 15, fontWeight: '900' },

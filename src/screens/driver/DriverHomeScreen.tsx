@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerStrong,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,

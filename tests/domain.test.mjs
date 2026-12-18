@@ -18,3 +18,23 @@ test('driving risk has valid boundaries', () => {
   assert.equal(getRiskLevel(49), 'critical');
   assert.equal(calculateRisk([event]).score, 90);
 });
+
+import { normalizeAccountEmail, normalizeCompanyCode, runRegistrationSteps } from '../src/lib/authRecovery.ts';
+
+test('email and company codes normalize independent of Turkish locale', () => {
+  assert.equal(normalizeAccountEmail(' INFO@EXAMPLE.COM '), 'info@example.com');
+  assert.equal(normalizeCompanyCode(' seferi26 '), 'SEFERI26');
+  assert.equal(normalizeCompanyCode('SEFERİ26'), 'SEFERI26');
+});
+test('verification is attempted even if profile creation fails', async () => {
+  let sent = false;
+  const results = await runRegistrationSteps(async () => { throw new Error('permission-denied'); }, async () => { sent = true; });
+  assert.equal(sent, true);
+  assert.equal(results.profile.status, 'rejected');
+  assert.equal(results.verification.status, 'fulfilled');
+});
+test('verification failure is separate from successful profile write', async () => {
+  const results = await runRegistrationSteps(async () => {}, async () => { throw new Error('quota-exceeded'); });
+  assert.equal(results.profile.status, 'fulfilled');
+  assert.equal(results.verification.status, 'rejected');
+});

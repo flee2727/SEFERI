@@ -237,7 +237,7 @@ export function IconButton({
 type PillTone = 'turquoise' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'violet';
 
 const pillPalette: Record<PillTone, { bg: string; fg: string }> = {
-  turquoise: { bg: 'rgba(36,37,40,0.08)', fg: colors.turquoise },
+  turquoise: { bg: 'rgba(139,216,206,0.12)', fg: colors.turquoise },
   success: { bg: colors.successSoft, fg: colors.success },
   warning: { bg: colors.warningSoft, fg: colors.warning },
   danger: { bg: colors.dangerSoft, fg: colors.danger },
@@ -537,8 +537,8 @@ export function ToggleRow({
           tapFeedback();
           onValueChange(next);
         }}
-        trackColor={{ false: 'rgba(115, 151, 165, 0.24)', true: 'rgba(36,37,40,0.65)' }}
-        thumbColor={value ? colors.ice : colors.textMuted}
+        trackColor={{ false: 'rgba(115, 151, 165, 0.24)', true: 'rgba(70,155,142,0.85)' }}
+        thumbColor={value ? colors.turquoise : colors.textMuted}
         ios_backgroundColor="rgba(115, 151, 165, 0.24)"
       />
     </View>
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 220,
-    backgroundColor: colors.background,
+    backgroundColor: 'transparent',
   },
   glowTop: {
     position: 'absolute',
@@ -667,10 +667,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     overflow: 'hidden',
     shadowColor: '#17181A',
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.16,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 1,
@@ -949,7 +949,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     color: colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.9,
     textTransform: 'uppercase',
@@ -957,7 +957,7 @@ const styles = StyleSheet.create({
   },
   field: {
     minHeight: 52,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -967,7 +967,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fieldFocused: {
-    borderColor: colors.borderStrong,
+    borderColor: colors.turquoise,
     backgroundColor: colors.surfaceLight,
   },
   fieldError: {
@@ -1025,7 +1025,7 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 21,
-    backgroundColor: 'rgba(36,37,40,0.08)',
+    backgroundColor: 'rgba(139,216,206,0.12)',
     borderWidth: 1,
     borderColor: 'rgba(53, 224, 232, 0.16)',
     alignItems: 'center',
@@ -1056,7 +1056,7 @@ const styles = StyleSheet.create({
     height: 16,
     paddingHorizontal: 4,
     borderRadius: 8,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },

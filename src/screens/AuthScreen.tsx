@@ -22,6 +22,7 @@ import {
   ScreenBackground,
   TextField,
 } from '../components/ui';
+import { normalizeCompanyCode } from '../lib/authRecovery';
 import { colors, radius } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import type { Role } from '../types';
@@ -108,10 +109,6 @@ export function AuthScreen() {
         companyCode: role === 'driver' ? companyCode : undefined,
         companyName: role === 'manager' ? companyName : undefined,
       });
-      Alert.alert(
-        'E-posta doğrulaması gönderildi',
-        'Bağlantıyı e-postanızdan açın. Şirket rolünüz yönetici onaylayana kadar etkinleşmez.',
-      );
       setMode('login');
       setPassword('');
     } catch (err) {
@@ -267,7 +264,7 @@ export function AuthScreen() {
                   autoCapitalize="characters"
                   icon="key-outline"
                   label="Şirket kodu"
-                  onChangeText={(value) => setCompanyCode(value.toLocaleUpperCase('tr-TR'))}
+                  onChangeText={(value) => setCompanyCode(normalizeCompanyCode(value))}
                   placeholder="SEFERI26"
                   hint="Filo yetkiliniz tarafından paylaşılan erişim kodu."
                   value={companyCode}
@@ -321,7 +318,7 @@ export function AuthScreen() {
             <View style={styles.securityNote}>
               <Ionicons color={colors.textFaint} name="shield-checkmark-outline" size={12} />
               <Text style={styles.securityText}>
-                Hesaplar Firebase Authentication ile açılır. Şirket ve rol yetkisi yönetici onayı gerektirir.
+                E-posta doğrulaması zorunludur. Sürücü erişimi şirket yetkilisinin onayından sonra açılır.
               </Text>
             </View>
           </GlassCard>
@@ -497,7 +494,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   errorText: {
-    color: '#FFB3C4',
+    color: colors.danger,
     fontSize: 11,
     lineHeight: 16,
     flex: 1,
@@ -552,9 +549,9 @@ const styles = StyleSheet.create({
   },
   roleSubtitle: {
     color: colors.textFaint,
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 3,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 4,
   },
   roleCheck: {
     position: 'absolute',
@@ -563,7 +560,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.turquoise,
+    backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -633,14 +630,15 @@ const styles = StyleSheet.create({
   },
   securityText: {
     color: colors.textFaint,
-    fontSize: 8,
+    fontSize: 11,
+    lineHeight: 16,
+    flex: 1,
     fontWeight: '600',
-    letterSpacing: 0.2,
   },
   resendAction: {
     color: colors.turquoise,
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
   },
   footer: {
     color: colors.textFaint,

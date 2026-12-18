@@ -945,7 +945,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.turquoise,
+    backgroundColor: colors.action,
   },
   pendingCard: {
     marginBottom: 10,

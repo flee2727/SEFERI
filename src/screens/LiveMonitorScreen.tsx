@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   mapUpdatedText: {
-    color: '#0B6474',
+    color: colors.turquoise,
     fontSize: 7,
     fontWeight: '800',
   },
@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: '#F3F7FA',
+    backgroundColor: colors.surfaceLight,
   },
   legendItem: {
     flexDirection: 'row',

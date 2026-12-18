@@ -1848,7 +1848,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: '#F3F7FA',
+    backgroundColor: colors.surfaceLight,
   },
   mapFooterItem: {
     flexDirection: 'row',

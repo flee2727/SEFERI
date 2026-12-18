@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { BottomTabBar, type TabItem } from '../components/BottomTabBar';
-import { AppLogo, PrimaryButton, ScreenBackground } from '../components/ui';
+import { AppLogo, GlassCard, GhostButton, PageScroll, PrimaryButton, ScreenBackground } from '../components/ui';
 import { colors } from '../design/theme';
 import type { TabKey } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
@@ -85,9 +85,10 @@ function TabTransition({
 }
 
 export function AppShell() {
-  const { user, status, profileIssue, emailVerified, resendVerificationEmail, logout } = useAuth();
+  const { user, status, profileIssue, emailVerified, verificationIssue, registrationIssue, refreshProfile, resendVerificationEmail, logout } = useAuth();
   const { unreadCount, loading: fleetLoading } = useFleet();
   const [tabSelection, setTabSelection] = useState<{ userId: string; tab: TabKey } | null>(null);
+  const [sending, setSending] = useState(false);
   const [activeTripUserId, setActiveTripUserId] = useState<string | null>(null);
 
   if (status === 'loading' || (status === 'signedIn' && fleetLoading)) {
@@ -107,21 +108,30 @@ export function AppShell() {
     if (status === 'profileRequired') {
       return (
         <ScreenBackground>
-          <View style={styles.accessGate}>
+          <PageScroll bottomPadding={32} contentContainerStyle={styles.accessGate}>
             <AppLogo />
-            <Text style={styles.gateTitle}>Şirket profili doğrulanamadı</Text>
-            <Text style={styles.gateMessage}>{profileIssue}</Text>
-            {!emailVerified ? (
-              <PrimaryButton
-                title="Doğrulama e-postasını yeniden gönder"
-                onPress={() => void resendVerificationEmail().then(
-                  () => Alert.alert('E-posta gönderildi', 'Gelen kutunuzu kontrol edin; doğruladıktan sonra yeniden giriş yapın.'),
-                  () => Alert.alert('Gönderilemedi', 'E-posta doğrulaması şu anda gönderilemedi. Biraz sonra yeniden deneyin.'),
-                )}
-              />
-            ) : null}
-            <PrimaryButton title="Giriş ekranına dön" onPress={() => void logout()} />
-          </View>
+            <GlassCard style={styles.gateCard} contentStyle={styles.gateContent}>
+              <Text style={styles.gateTitle}>{emailVerified ? 'Şirket hesabınız' : 'E-postanızı doğrulayın'}</Text>
+              <Text style={styles.gateMessage}>{profileIssue}</Text>
+              {registrationIssue ? <Text style={styles.gateError}>{registrationIssue}</Text> : null}
+              {!emailVerified && verificationIssue ? <Text accessibilityLiveRegion="polite" style={styles.gateError}>{verificationIssue}</Text> : null}
+              <PrimaryButton icon="refresh-outline" title={emailVerified ? 'Profili yeniden kontrol et' : 'Doğrulamayı yeniden kontrol et'}
+                disabled={sending} onPress={refreshProfile} />
+              {!emailVerified ? (
+                <PrimaryButton icon="mail-outline" title="E-postayı yeniden gönder" loading={sending}
+                  onPress={() => {
+                    setSending(true);
+                    void resendVerificationEmail().then((result) => {
+                      if (result === 'sent') Alert.alert('Gönderme isteği tamamlandı', 'Gelen kutunuzu ve spam klasörünü kontrol edin.');
+                    }).catch((error: unknown) => {
+                      Alert.alert('Gönderilemedi', error instanceof Error ? error.message : 'Biraz sonra yeniden deneyin.');
+                    }).finally(() => setSending(false));
+                  }}
+                />
+              ) : null}
+              <GhostButton title="Giriş ekranına dön" onPress={() => { if (!sending) void logout(); }} style={styles.gateBack} />
+            </GlassCard>
+          </PageScroll>
         </ScreenBackground>
       );
     }
@@ -240,22 +250,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   accessGate: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 18,
-    padding: 28,
+    gap: 24,
+    paddingHorizontal: 24,
   },
+  gateCard: { width: '100%', maxWidth: 460 },
+  gateContent: { gap: 18 },
+  gateBack: { alignSelf: 'stretch', minHeight: 48 },
+  gateError: { color: colors.danger, fontSize: 13, lineHeight: 20 },
   gateTitle: {
     color: colors.text,
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '800',
-    textAlign: 'center',
+    textAlign: 'left',
   },
   gateMessage: {
     color: colors.textSecondary,
     fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center',
+    lineHeight: 22,
+    textAlign: 'left',
   },
 });

@@ -94,7 +94,7 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2 3; do
-            ./gradlew assembleRelease --no-daemon --no-configure-on-demand && exit 0
+            ./gradlew assembleRelease --no-daemon --no-configure-on-demand -PreactNativeArchitectures=arm64-v8a && exit 0
             echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
             sleep 15
           done

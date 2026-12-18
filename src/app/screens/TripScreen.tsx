@@ -41,6 +41,11 @@ type Props = {
 
 const SPEED_LIMIT_KMH = 120;
 
+// Read the clock only from event handlers and sensor callbacks, never during render.
+function eventTimestamp() {
+  return Date.now();
+}
+
 // Olayların tekrar tekrar yazılmasını engellemek için cooldown.
 const BRAKE_COOLDOWN = 5000;
 const ACCELERATION_COOLDOWN = 5000;
@@ -421,7 +426,7 @@ export default function TripScreen({
     const speedDifference =
       currentSpeed - previousSpeed;
 
-    const now = Date.now();
+    const now = location.timestamp;
 
     /*
      * Sert fren
@@ -587,7 +592,7 @@ export default function TripScreen({
     }
 
     startTimeRef.current =
-      Date.now();
+      eventTimestamp();
 
     previousLocationRef.current =
       null;

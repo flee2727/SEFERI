@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   Avatar,
@@ -28,7 +28,8 @@ import {
 } from '../lib/utils';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
-import type { TripRecord } from '../types';
+import type { FuelEntry } from '../types';
+import { createCompanyFuelEntry, watchCompanyFuelEntries } from '../services/fuel';
 
 type Period = 'week' | 'month' | 'all';
 
@@ -40,8 +41,86 @@ const periodLabels: Record<Period, string> = {
 
 export function ReportsScreen() {
   const { user } = useAuth();
-  const { trips, tripSyncError } = useFleet();
+  const { trips, tripSyncError, vehicles } = useFleet();
   const [period, setPeriod] = useState<Period>('month');
+  const [fuelEntries, setFuelEntries] = useState<FuelEntry[]>([]);
+  const [fuelLitresInput, setFuelLitresInput] = useState('');
+  const [fuelPriceInput, setFuelPriceInput] = useState('');
+  const [fuelOdometerInput, setFuelOdometerInput] = useState('');
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [savingFuel, setSavingFuel] = useState(false);
+  const isDemo = Boolean(user?.id.startsWith('usr_demo_'));
+
+  useEffect(() => {
+    if (!user || user.role !== 'manager' || isDemo || !user.companyCode) return;
+    return watchCompanyFuelEntries(user.companyCode, setFuelEntries, () => {
+      Alert.alert('Yakıt kayıtları alınamadı', 'Şirket yetkilerini ve internet bağlantısını kontrol edin.');
+    });
+  }, [user, isDemo]);
+
+  const activeVehicleId = selectedVehicleId || vehicles[0]?.id || '';
+
+  const filteredFuelEntries = useMemo(() => fuelEntries.filter((entry) => {
+    if (period === 'week') return isThisWeek(entry.filledAt);
+    if (period === 'month') return isSameMonth(entry.filledAt);
+    return true;
+  }), [fuelEntries, period]);
+  const recordedFuelLitres = filteredFuelEntries.reduce((sum, entry) => sum + entry.litres, 0);
+  const recordedFuelCost = filteredFuelEntries.reduce((sum, entry) => sum + entry.totalCost, 0);
+  const recordedFuelByVehicle = useMemo(() => {
+    const totals = new Map<string, { plate: string; litres: number; cost: number; fills: number; latestOdometer: number }>();
+    filteredFuelEntries.forEach((entry) => {
+      const current = totals.get(entry.vehicleId) ?? { plate: entry.vehiclePlate, litres: 0, cost: 0, fills: 0, latestOdometer: 0 };
+      totals.set(entry.vehicleId, { plate: entry.vehiclePlate, litres: current.litres + entry.litres, cost: current.cost + entry.totalCost, fills: current.fills + 1, latestOdometer: Math.max(current.latestOdometer, entry.odometerKm) });
+    });
+    return [...totals.values()].sort((left, right) => right.cost - left.cost);
+  }, [filteredFuelEntries]);
+
+  async function saveFuelEntry() {
+    const vehicle = vehicles.find((item) => item.id === activeVehicleId);
+    const litres = Number(fuelLitresInput.replace(',', '.'));
+    const unitPrice = Number(fuelPriceInput.replace(',', '.'));
+    const odometerKm = Number(fuelOdometerInput.replace(',', '.'));
+    if (!user || !vehicle || !Number.isFinite(litres) || litres <= 0 ||
+        !Number.isFinite(unitPrice) || unitPrice <= 0 ||
+        !Number.isFinite(odometerKm) || odometerKm < vehicle.odometerKm) {
+      Alert.alert('Bilgileri kontrol edin', 'Araç seçin; litre, litre fiyatı ve kilometreyi geçerli girin. Kilometre araç sayacından düşük olamaz.');
+      return;
+    }
+    setSavingFuel(true);
+    try {
+      const input = {
+        companyCode: user.companyCode,
+        vehicleId: vehicle.id,
+        vehiclePlate: vehicle.plate,
+        litres,
+        unitPrice,
+        odometerKm,
+        filledAt: new Date().toISOString(),
+        recordedBy: user.id,
+        recordedByName: user.name,
+      };
+      if (isDemo) {
+        const entry: FuelEntry = {
+          ...input,
+          id: `demo-fuel-${Date.now()}`,
+          totalCost: litres * unitPrice,
+          createdAt: new Date().toISOString(),
+        };
+        setFuelEntries((current) => [entry, ...current]);
+      } else {
+        await createCompanyFuelEntry(input);
+      }
+      setFuelLitresInput('');
+      setFuelPriceInput('');
+      setFuelOdometerInput('');
+      Alert.alert('Kayıt eklendi', 'Yakıt dolumu şirket maliyet raporuna kaydedildi.');
+    } catch (error) {
+      Alert.alert('Kayıt yapılamadı', error instanceof Error ? error.message : 'Yakıt kaydı kaydedilemedi.');
+    } finally {
+      setSavingFuel(false);
+    }
+  }
 
   const filtered = useMemo(
     () =>
@@ -114,9 +193,10 @@ export function ReportsScreen() {
         `${user?.companyName ?? ''} • ${periodLabels[period]}\n\n` +
         `Sefer sayısı: ${filtered.length}\n` +
         `Toplam mesafe: ${formatNumber(totalKm)} km\n` +
-        `Yakıt: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
+        `Sefer yakıt tahmini: ${formatNumber(totalFuel, 1)} L • ${formatMoney(totalCost)}\n` +
         `Karbon: ${formatNumber(totalCarbon, 1)} kg CO₂\n` +
-        `Km başına: ${formatMoney(costPerKm)}\n` +
+        `Km başına (sefer tahmini): ${formatMoney(costPerKm)}\n` +
+        `Gerçek dolum harcaması: ${formatMoney(recordedFuelCost)} • ${formatNumber(recordedFuelLitres, 1)} L\n` +
         `Ortalama sürüş skoru: ${averageScore}/100\n\n` +
         `Sürücü performansı:\n` +
         driverStats.map((driver) => `• ${driver.name}: ${driver.score}/100 • ${formatNumber(driver.km)} km • ${formatMoney(driver.cost)}`).join('\n'),
@@ -168,16 +248,16 @@ export function ReportsScreen() {
           <MetricTile
             footer={`${formatNumber(totalFuel, 1)} L motorin`}
             icon="cash-outline"
-            label="YAKIT MALİYETİ"
+            label="SEFER TAHMİNİ"
             tone="turquoise"
             value={formatMoney(totalCost, true)}
           />
         </View>
         <View style={styles.metricRow}>
           <MetricTile
-            footer="Km başına maliyet"
+            footer="Sefer tahmini • km başına"
             icon="speedometer-outline"
-            label="BİRİM MALİYET"
+            label="TAHMİNİ TL/KM"
             tone="warning"
             value={formatMoney(costPerKm)}
           />
@@ -189,6 +269,62 @@ export function ReportsScreen() {
             value={formatNumber(totalCarbon, 0)}
           />
         </View>
+
+        <SectionHeading subtitle="Gerçek dolum fişleri; sefer yakıt tahminlerinden ayrı hesaplanır." title="Gerçek yakıt kayıtları" />
+        <GlassCard padding={15} style={styles.fuelEntryCard}>
+          <Text style={styles.fuelFormLabel}>ARAÇ</Text>
+          <View style={styles.fuelVehicleList}>
+            {vehicles.map((vehicle) => (
+              <Pressable
+                key={vehicle.id}
+                onPress={() => setSelectedVehicleId(vehicle.id)}
+                style={[styles.fuelVehicleChip, activeVehicleId === vehicle.id && styles.fuelVehicleChipActive]}
+              >
+                <Text style={[styles.fuelVehicleText, selectedVehicleId === vehicle.id && styles.fuelVehicleTextActive]}>{vehicle.plate}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {vehicles.length === 0 ? <Text style={styles.fuelHint}>Yakıt kaydı için önce şirkete araç eklenmeli.</Text> : null}
+          <View style={styles.fuelInputRow}>
+            <View style={styles.fuelInputWrap}>
+              <Text style={styles.fuelFormLabel}>LİTRE</Text>
+              <TextInput keyboardType="decimal-pad" value={fuelLitresInput} onChangeText={setFuelLitresInput} placeholder="Örn. 320" placeholderTextColor={colors.textFaint} style={styles.fuelInput} />
+            </View>
+            <View style={styles.fuelInputWrap}>
+              <Text style={styles.fuelFormLabel}>₺ / LİTRE</Text>
+              <TextInput keyboardType="decimal-pad" value={fuelPriceInput} onChangeText={setFuelPriceInput} placeholder="Örn. 45,50" placeholderTextColor={colors.textFaint} style={styles.fuelInput} />
+            </View>
+            <View style={styles.fuelInputWrap}>
+              <Text style={styles.fuelFormLabel}>KM SAYACI</Text>
+              <TextInput keyboardType="number-pad" value={fuelOdometerInput} onChangeText={setFuelOdometerInput} placeholder="Örn. 125000" placeholderTextColor={colors.textFaint} style={styles.fuelInput} />
+            </View>
+          </View>
+          <Pressable disabled={savingFuel || vehicles.length === 0} onPress={() => void saveFuelEntry()} style={[styles.fuelSaveButton, (savingFuel || vehicles.length === 0) && styles.fuelSaveButtonDisabled]}>
+            <Ionicons name="add-circle-outline" size={17} color={colors.onPrimary} />
+            <Text style={styles.fuelSaveText}>{savingFuel ? 'Kaydediliyor…' : 'Yakıt fişini kaydet'}</Text>
+          </Pressable>
+          <View style={styles.fuelTotalsRow}>
+            <View>
+              <Text style={styles.fuelTotalLabel}>KAYITLI DOLUM</Text>
+              <Text style={styles.fuelTotalValue}>{formatNumber(recordedFuelLitres, 1)} L</Text>
+            </View>
+            <View>
+              <Text style={styles.fuelTotalLabel}>GERÇEK HARCAMA</Text>
+              <Text style={styles.fuelTotalValue}>{formatMoney(recordedFuelCost)}</Text>
+            </View>
+          </View>
+          {filteredFuelEntries.length === 0 ? (
+            <Text style={styles.fuelHint}>Bu dönemde gerçek dolum kaydı yok. Üstteki formdan fiş bilgilerini ekleyebilirsin.</Text>
+          ) : filteredFuelEntries.slice(0, 8).map((entry) => (
+            <View key={entry.id} style={styles.fuelHistoryRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fuelHistoryPlate}>{entry.vehiclePlate} • {formatNumber(entry.litres, 1)} L</Text>
+                <Text style={styles.fuelHint}>{new Date(entry.filledAt).toLocaleDateString('tr-TR')} • {formatNumber(entry.odometerKm)} km • {formatMoney(entry.unitPrice)}/L</Text>
+              </View>
+              <Text style={styles.fuelHistoryCost}>{formatMoney(entry.totalCost)}</Text>
+            </View>
+          ))}
+        </GlassCard>
 
         <GlassCard padding={17} style={styles.scoreCard}>
           <View style={styles.scoreHeader}>
@@ -209,6 +345,23 @@ export function ReportsScreen() {
             <Text style={styles.scoreLegendText}>Hedef 85+</Text>
           </View>
         </GlassCard>
+
+        {recordedFuelByVehicle.length > 0 ? (
+          <>
+            <SectionHeading subtitle="Fişlerden hesaplanan gerçek dolum maliyeti" title="Araç bazında gerçek yakıt" />
+            <GlassCard padding={15} style={styles.vehicleCostCard}>
+              {recordedFuelByVehicle.map((item) => (
+                <View key={item.plate} style={styles.fuelHistoryRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fuelHistoryPlate}>{item.plate}</Text>
+                    <Text style={styles.fuelHint}>{item.fills} dolum • {formatNumber(item.litres, 1)} L • son sayaç {formatNumber(item.latestOdometer)} km</Text>
+                  </View>
+                  <Text style={styles.fuelHistoryCost}>{formatMoney(item.cost)}</Text>
+                </View>
+              ))}
+            </GlassCard>
+          </>
+        ) : null}
 
         <SectionHeading
           subtitle="Son seferlerin mesafe dağılımı"
@@ -411,6 +564,26 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 10,
   },
+  fuelEntryCard: { marginBottom: 18, gap: 10 },
+  fuelFormLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '900', letterSpacing: 0.7, marginBottom: 5 },
+  fuelVehicleList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  fuelVehicleChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceLight },
+  fuelVehicleChipActive: { borderColor: colors.turquoise, backgroundColor: 'rgba(53,224,232,0.12)' },
+  fuelVehicleText: { color: colors.textSecondary, fontSize: 9, fontWeight: '700' },
+  fuelVehicleTextActive: { color: colors.turquoise },
+  fuelInputRow: { flexDirection: 'row', gap: 7 },
+  fuelInputWrap: { flex: 1, minWidth: 0 },
+  fuelInput: { minHeight: 40, borderRadius: 10, paddingHorizontal: 9, color: colors.text, fontSize: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceLight },
+  fuelSaveButton: { minHeight: 42, borderRadius: 11, backgroundColor: colors.action, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  fuelSaveButtonDisabled: { opacity: 0.45 },
+  fuelSaveText: { color: colors.onPrimary, fontSize: 10, fontWeight: '900' },
+  fuelTotalsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border, borderBottomWidth: 1, borderBottomColor: colors.border },
+  fuelTotalLabel: { color: colors.textFaint, fontSize: 7, fontWeight: '900' },
+  fuelTotalValue: { color: colors.turquoise, fontSize: 14, fontWeight: '900', marginTop: 3 },
+  fuelHistoryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: 'rgba(148,207,221,0.07)' },
+  fuelHistoryPlate: { color: colors.text, fontSize: 9, fontWeight: '800' },
+  fuelHistoryCost: { color: colors.textSecondary, fontSize: 10, fontWeight: '800' },
+  fuelHint: { color: colors.textFaint, fontSize: 8, lineHeight: 13 },
   scoreCard: { marginTop: 1, marginBottom: 18 },
   scoreHeader: {
     flexDirection: 'row',

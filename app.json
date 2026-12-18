@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "seferi",
+    "name": "SEFERÎ",
     "slug": "seferi",
     "scheme": "seferi",
     "version": "1.0.0",
@@ -26,12 +26,13 @@
       [
         "expo-notifications",
         {
-          "color": "#35E0E8",
+          "color": "#8BD8CE",
           "defaultChannel": "fleet-default"
         }
       ],
       "expo-router",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "./plugins/withStableAndroidRelease.cjs"
     ],
     "android": {
       "permissions": [
@@ -59,6 +60,10 @@
       "eas": {
         "projectId": "29735337-d033-4a2c-b989-eb8185a60276"
       }
+    },
+    "ios": {
+      "bundleIdentifier": "com.seferi.fleet",
+      "supportsTablet": true
     }
   }
 }

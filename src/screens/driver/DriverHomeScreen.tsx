@@ -8,25 +8,19 @@ import {
   GlassCard,
   InfoRow,
   MetricTile,
-  PageScroll,
   Pill,
   PrimaryButton,
-  ProgressBar,
   ScreenBackground,
-  ScreenHeader,
-  SectionHeading,
 } from '../../components/ui';
-import { colors, gradients, radius, shadow } from '../../design/theme';
+import { colors, gradients, radius } from '../../design/theme';
 import {
   daysUntil,
   formatDateShort,
   formatDateTime,
-  formatDuration,
   formatMoney,
   formatNumber,
   greeting,
   isSameMonth,
-  scoreLabel,
 } from '../../lib/utils';
 import { useAuth } from '../../providers/AuthProvider';
 import { useFleet } from '../../providers/FleetProvider';
@@ -42,6 +36,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
   const { vehicles, trips, assignments, unreadCount, fuelStations } = useFleet();
   const insets = useSafeAreaInsets();
 
+  const isDemo = user?.id.startsWith('usr_demo_') ?? false;
   const myVehicle = vehicles.find((vehicle) => vehicle.driverId === user?.id);
   const assignment = assignments
     .filter((item) => item.driverId === user?.id && item.status === 'assigned')
@@ -63,7 +58,6 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
     : [];
 
   const nextReminder = reminders[0];
-  const nextTrip = myTrips[0];
   const nearestFuel = fuelStations[0];
 
   return (
@@ -106,7 +100,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
 
         <GlassCard padding={0} style={styles.heroCard} tint={gradients.hero}>
           <LinearGradient
-            colors={['rgba(59, 241, 240, 0.10)', 'rgba(6, 29, 41, 0.00)']}
+            colors={['rgba(36,37,40,0.035)', 'rgba(36,37,40,0.00)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -115,13 +109,10 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             <View style={styles.heroTop}>
               <Pill
                 dot
-                label={assignment ? 'SEFER ATANDI' : 'SEFERE HAZIR'}
-                tone={assignment ? 'info' : 'success'}
+                label={assignment ? 'SEFER ATANDI' : myVehicle ? 'ARAÇ ATANDI' : 'ARAÇ BEKLENİYOR'}
+                tone={assignment ? 'info' : myVehicle ? 'success' : 'neutral'}
               />
-              <View style={styles.heroWeather}>
-                <Ionicons color={colors.sky} name="partly-sunny-outline" size={14} />
-                <Text style={styles.heroWeatherText}>18°C • İstanbul</Text>
-              </View>
+              {isDemo ? <Pill label="DEMO" tone="neutral" /> : null}
             </View>
 
             <View style={styles.vehicleLine}>
@@ -133,7 +124,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
                 </Text>
               </View>
               <View style={styles.truckBadge}>
-                <Ionicons color={colors.ice} name="bus-outline" size={28} />
+                <Ionicons color={colors.textSecondary} name="bus-outline" size={28} />
               </View>
             </View>
 
@@ -186,7 +177,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             label="SÜRÜŞ SKORU"
             tone={avgScore >= 85 ? 'success' : avgScore >= 70 ? 'warning' : 'danger'}
             unit="/100"
-            value={avgScore || '—'}
+            value={monthTrips.length ? avgScore : '—'}
           />
           <MetricTile
             footer={`${monthTrips.length} sefer`}
@@ -207,7 +198,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
             value={formatMoney(monthCost, true)}
           />
           <MetricTile
-            footer="Bu ay ortalaması"
+            footer="Bu ay toplamı"
             icon="leaf-outline"
             label="KARBON"
             tone="success"
@@ -285,56 +276,7 @@ export function DriverHomeScreen({ onStartTrip, onNavigate }: Props) {
           </GlassCard>
         </View>
 
-        <SectionHeading
-          action="Tüm seferler"
-          onAction={() => onNavigate('trips')}
-          title="Son seferler"
-          subtitle="Kaydedilmiş sefer özetleriniz"
-        />
-        {myTrips.slice(0, 2).map((trip) => (
-          <GlassCard key={trip.id} onPress={() => onNavigate('trips')} padding={16} style={styles.tripCard}>
-            <View style={styles.tripTop}>
-              <View style={styles.tripRoute}>
-                <View style={styles.tripIcon}>
-                  <Ionicons color={colors.turquoise} name="navigate" size={16} />
-                </View>
-                <View style={styles.tripTextWrap}>
-                  <Text style={styles.tripRouteText}>{trip.routeFrom} → {trip.routeTo}</Text>
-                  <Text style={styles.tripMeta}>{formatDateShort(trip.startTime)} • {formatDuration(trip.durationSeconds)} • {formatNumber(trip.distanceKm)} km</Text>
-                </View>
-              </View>
-              <View style={styles.tripScore}>
-                <Text style={styles.tripScoreValue}>{trip.drivingScore}</Text>
-                <Text style={styles.tripScoreLabel}>{scoreLabel(trip.drivingScore)}</Text>
-              </View>
-            </View>
-            <View style={styles.tripBottom}>
-              <Pill label={`${trip.signature.slice(0, 20)}…`} tone="neutral" icon="lock-closed-outline" />
-              <Text style={styles.tripCost}>{formatMoney(trip.fuelCost)}</Text>
-            </View>
-          </GlassCard>
-        ))}
 
-        {!nextTrip ? (
-          <GlassCard style={styles.firstTrip} padding={20}>
-            <Ionicons color={colors.turquoise} name="sparkles-outline" size={22} />
-            <View style={styles.firstTripText}>
-              <Text style={styles.firstTripTitle}>İlk sefer kaydınızı oluşturun</Text>
-              <Text style={styles.firstTripSubtitle}>
-                Kamera, GPS ve sensör verileriyle güvenli bir sefer başlatabilirsiniz.
-              </Text>
-            </View>
-          </GlassCard>
-        ) : (
-          <View style={styles.weekCard}>
-            <View style={styles.weekHeader}>
-              <Text style={styles.weekTitle}>Bu haftanın verimliliği</Text>
-              <Text style={styles.weekValue}>{Math.min(100, Math.round((monthKm / 1200) * 100))}%</Text>
-            </View>
-            <ProgressBar tone="success" value={Math.min(100, Math.round((monthKm / 1200) * 100))} />
-            <Text style={styles.weekHint}>Aylık 1.200 km hedefinize göre ilerleme</Text>
-          </View>
-        )}
       </ScrollView>
     </ScreenBackground>
   );
@@ -408,13 +350,13 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerStrong,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
   unreadText: {
-    color: colors.backgroundDeep,
+    color: colors.onPrimary,
     fontSize: 8,
     fontWeight: '900',
   },
@@ -453,7 +395,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
   },
   heroPlate: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 27,
     fontWeight: '900',
     letterSpacing: 1,
@@ -736,7 +678,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   weekCard: {
-    backgroundColor: 'rgba(9, 32, 44, 0.58)',
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,

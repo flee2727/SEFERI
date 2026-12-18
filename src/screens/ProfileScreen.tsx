@@ -269,7 +269,7 @@ export function ProfileScreen() {
           <View style={styles.securityHeader}>
             <View style={styles.securityIcon}>
               <LinearGradient colors={gradients.primary} style={StyleSheet.absoluteFill} />
-              <Ionicons color={colors.backgroundDeep} name="shield-checkmark-outline" size={20} />
+              <Ionicons color={colors.onPrimary} name="shield-checkmark-outline" size={20} />
             </View>
             <View style={styles.securityText}>
               <Text style={styles.securityTitle}>Güvenli oturum</Text>

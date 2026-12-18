@@ -356,7 +356,7 @@ export function FleetScreen() {
           eyebrow="FİLO YÖNETİMİ"
           right={
             <Pressable onPress={openAdd} style={styles.addHeaderButton} hitSlop={6}>
-              <Ionicons color={colors.backgroundDeep} name="add" size={20} />
+              <Ionicons color={colors.onPrimary} name="add" size={20} />
             </Pressable>
           }
           subtitle={`${user?.companyName ?? 'Filo'} • araç tanımlama, atama ve bakım takibi.`}
@@ -945,7 +945,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.turquoise,
+    backgroundColor: colors.action,
   },
   pendingCard: {
     marginBottom: 10,
@@ -1012,7 +1012,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(8, 31, 43, 0.62)',
+    backgroundColor: colors.surfaceLight,
     padding: 10,
   },
   quickIcon: {
@@ -1072,7 +1072,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   plateText: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 14,
     fontWeight: '900',
     letterSpacing: 0.8,
@@ -1294,7 +1294,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(8, 31, 43, 0.5)',
+    backgroundColor: colors.surfaceLight,
     marginRight: 6,
   },
   selectorChipActive: {
@@ -1307,7 +1307,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   selectorTextActive: {
-    color: colors.white,
+    color: colors.turquoise,
     fontWeight: '800',
   },
   statusRow: {
@@ -1321,7 +1321,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(8, 31, 43, 0.5)',
+    backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
@@ -1338,10 +1338,10 @@ const styles = StyleSheet.create({
   },
   statusTextActive: { color: colors.text },
   modalVehicleCard: {
-    backgroundColor: 'rgba(7, 27, 39, 0.6)',
+    backgroundColor: colors.surface,
   },
   modalVehiclePlate: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: 0.8,
@@ -1359,7 +1359,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(7, 27, 39, 0.5)',
+    backgroundColor: colors.surfaceLight,
     padding: 9,
   },
   driverOptionActive: {
@@ -1387,7 +1387,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(7, 27, 39, 0.5)',
+    backgroundColor: colors.surfaceLight,
     paddingHorizontal: 11,
     paddingVertical: 7,
   },

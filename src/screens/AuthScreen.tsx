@@ -22,6 +22,7 @@ import {
   ScreenBackground,
   TextField,
 } from '../components/ui';
+import { normalizeCompanyCode } from '../lib/authRecovery';
 import { colors, radius } from '../design/theme';
 import { useAuth } from '../providers/AuthProvider';
 import type { Role } from '../types';
@@ -108,10 +109,6 @@ export function AuthScreen() {
         companyCode: role === 'driver' ? companyCode : undefined,
         companyName: role === 'manager' ? companyName : undefined,
       });
-      Alert.alert(
-        'E-posta doğrulaması gönderildi',
-        'Bağlantıyı e-postanızdan açın. Şirket rolünüz yönetici onaylayana kadar etkinleşmez.',
-      );
       setMode('login');
       setPassword('');
     } catch (err) {
@@ -151,26 +148,12 @@ export function AuthScreen() {
         >
           <View style={styles.topBar}>
             <AppLogo />
-            <View style={styles.statusPill}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>GÜVENLİ</Text>
-            </View>
+            <Pill label="FİLO YÖNETİMİ" tone="neutral" />
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.heroKicker}>FİLO OPERASYON PLATFORMU</Text>
-            <Text style={styles.heroTitle}>
-              Sınırları değil,{'\n'}
-              <Text style={styles.heroTitleAccent}>seferleri yönet.</Text>
-            </Text>
-            <Text style={styles.heroSubtitle}>
-              Sürüş güvenliği, sefer kayıtları ve filo araçları tek bir akıllı merkezde.
-            </Text>
-            <View style={styles.heroFeatures}>
-              <Pill icon="shield-checkmark-outline" label="E-posta doğrulama" tone="turquoise" />
-              <Pill icon="location-outline" label="Canlı GPS" tone="info" />
-              <Pill icon="snow-outline" label="Soğuk zincir" tone="violet" />
-            </View>
+            <Text style={styles.heroTitle}>{isLogin ? 'Hesabınıza giriş yapın' : 'Filo hesabı oluşturun'}</Text>
+            <Text style={styles.heroSubtitle}>{isLogin ? 'Şirket hesabınızla devam edin veya demo ortamını keşfedin.' : 'Şirket rolünüzü seçin ve hesap bilgilerinizi girin.'}</Text>
           </View>
 
           <GlassCard padding={20} style={styles.authCard}>
@@ -224,7 +207,7 @@ export function AuthScreen() {
                         <Text style={styles.roleSubtitle}>{option.subtitle}</Text>
                         {active ? (
                           <View style={styles.roleCheck}>
-                            <Ionicons color={colors.backgroundDeep} name="checkmark" size={10} />
+                            <Ionicons color={colors.onPrimary} name="checkmark" size={10} />
                           </View>
                         ) : null}
                       </Pressable>
@@ -281,7 +264,7 @@ export function AuthScreen() {
                   autoCapitalize="characters"
                   icon="key-outline"
                   label="Şirket kodu"
-                  onChangeText={(value) => setCompanyCode(value.toLocaleUpperCase('tr-TR'))}
+                  onChangeText={(value) => setCompanyCode(normalizeCompanyCode(value))}
                   placeholder="SEFERI26"
                   hint="Filo yetkiliniz tarafından paylaşılan erişim kodu."
                   value={companyCode}
@@ -335,7 +318,7 @@ export function AuthScreen() {
             <View style={styles.securityNote}>
               <Ionicons color={colors.textFaint} name="shield-checkmark-outline" size={12} />
               <Text style={styles.securityText}>
-                Hesaplar Firebase Authentication ile açılır. Şirket ve rol yetkisi yönetici onayı gerektirir.
+                E-posta doğrulaması zorunludur. Sürücü erişimi şirket yetkilisinin onayından sonra açılır.
               </Text>
             </View>
           </GlassCard>
@@ -433,8 +416,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.1,
   },
   hero: {
-    marginTop: 34,
-    marginBottom: 24,
+    marginTop: 28,
+    marginBottom: 20,
   },
   heroKicker: {
     color: colors.turquoise,
@@ -445,8 +428,8 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     color: colors.text,
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: '900',
     letterSpacing: -1.2,
   },
@@ -455,9 +438,9 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     color: colors.textMuted,
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 10,
     maxWidth: 330,
   },
   heroFeatures: {
@@ -471,7 +454,7 @@ const styles = StyleSheet.create({
   },
   modeSwitch: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(3, 19, 27, 0.58)',
+    backgroundColor: colors.surfaceLight,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(122, 204, 219, 0.08)',
@@ -511,7 +494,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   errorText: {
-    color: '#FFB3C4',
+    color: colors.danger,
     fontSize: 11,
     lineHeight: 16,
     flex: 1,
@@ -536,13 +519,13 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(6, 29, 41, 0.58)',
+    backgroundColor: colors.surfaceLight,
     padding: 12,
     minHeight: 118,
   },
   roleCardActive: {
     borderColor: 'rgba(53, 224, 232, 0.38)',
-    backgroundColor: 'rgba(16, 60, 74, 0.55)',
+    backgroundColor: colors.ice,
   },
   roleIcon: {
     width: 32,
@@ -566,9 +549,9 @@ const styles = StyleSheet.create({
   },
   roleSubtitle: {
     color: colors.textFaint,
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 3,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 4,
   },
   roleCheck: {
     position: 'absolute',
@@ -577,7 +560,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.turquoise,
+    backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -614,7 +597,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(144, 207, 220, 0.1)',
-    backgroundColor: 'rgba(6, 28, 39, 0.48)',
+    backgroundColor: colors.surfaceLight,
     paddingVertical: 9,
     paddingHorizontal: 11,
   },
@@ -647,14 +630,15 @@ const styles = StyleSheet.create({
   },
   securityText: {
     color: colors.textFaint,
-    fontSize: 8,
+    fontSize: 11,
+    lineHeight: 16,
+    flex: 1,
     fontWeight: '600',
-    letterSpacing: 0.2,
   },
   resendAction: {
     color: colors.turquoise,
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
   },
   footer: {
     color: colors.textFaint,

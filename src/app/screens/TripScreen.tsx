@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Location from "expo-location";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   SafeAreaView,
@@ -41,6 +41,11 @@ type Props = {
 
 const SPEED_LIMIT_KMH = 120;
 
+// Read the clock only from event handlers and sensor callbacks, never during render.
+function eventTimestamp() {
+  return Date.now();
+}
+
 // Olayların tekrar tekrar yazılmasını engellemek için cooldown.
 const BRAKE_COOLDOWN = 5000;
 const ACCELERATION_COOLDOWN = 5000;
@@ -72,19 +77,9 @@ export default function TripScreen({
   const [events, setEvents] =
     useState<DrivingEvent[]>([]);
 
-  const [sensorAcceleration, setSensorAcceleration] =
-    useState(0);
-
-  const [sensorRotation, setSensorRotation] =
-    useState(0);
-
-  const [saving, setSaving] =
-    useState(false);
+  const savingRef = useRef(false);
 
   const [preTripPhoto, setPreTripPhoto] =
-    useState<string | undefined>();
-
-  const [postTripPhoto, setPostTripPhoto] =
     useState<string | undefined>();
 
   const locationSubscription =
@@ -125,6 +120,122 @@ export default function TripScreen({
 
   const distanceRef =
     useRef(0);
+
+  // ------------------------------------------------
+  // Olay ekleme
+  // ------------------------------------------------
+
+  const addEvent = useCallback((
+    event: Omit<
+      DrivingEvent,
+      "timestamp"
+    >
+  ) => {
+    const completeEvent: DrivingEvent = {
+      ...event,
+      timestamp: Date.now(),
+    };
+
+    eventsRef.current = [
+      ...eventsRef.current,
+      completeEvent,
+    ];
+
+    setEvents([
+      ...eventsRef.current,
+    ]);
+
+    const newScore =
+      calculateDrivingScore(
+        eventsRef.current
+      );
+
+    setRiskScore(newScore);
+  }, []);
+
+  // ------------------------------------------------
+  // Sensör verilerini işleme
+  // ------------------------------------------------
+
+  const handleSensorUpdate = useCallback((
+    sensor: SensorState
+  ) => {
+    const acceleration =
+      sensor.acceleration;
+
+    const rotation =
+      sensor.rotation;
+
+    if (acceleration) {
+      const magnitude = Math.sqrt(
+        acceleration.x * acceleration.x +
+          acceleration.y * acceleration.y +
+          acceleration.z * acceleration.z
+      );
+
+      /*
+       * Accelerometer yaklaşık 1g yerçekimi görür.
+       * Bu nedenle dinamik ivmeyi kabaca
+       * 1g'den sapma olarak değerlendiriyoruz.
+       */
+      const dynamicAcceleration =
+        Math.abs(magnitude - 1);
+
+      /*
+       * Çok yüksek ani ivme varsa
+       * olası çarpışma olarak işaretliyoruz.
+       *
+       * Bu "kesin kaza" değildir.
+       * Sadece sensör tabanlı şüpheli olaydır.
+       */
+      if (dynamicAcceleration > 2.5) {
+        const now = Date.now();
+
+        if (
+          now - lastCollisionRef.current >
+          COLLISION_COOLDOWN
+        ) {
+          lastCollisionRef.current = now;
+
+          addEvent({
+            type: "collision_suspected",
+            severity: 10,
+            value: dynamicAcceleration,
+          });
+        }
+      }
+    }
+
+    if (rotation) {
+      const rotationMagnitude =
+        Math.sqrt(
+          rotation.x * rotation.x +
+            rotation.y * rotation.y +
+            rotation.z * rotation.z
+        );
+
+      /*
+       * Jiroskop yüksek dönme hareketi
+       * algılarsa olası sert dönüş.
+       */
+      if (rotationMagnitude > 2.5) {
+        const now = Date.now();
+
+        if (
+          now - lastTurnRef.current >
+          TURN_COOLDOWN
+        ) {
+          lastTurnRef.current = now;
+
+          addEvent({
+            type: "hard_turn",
+            severity: 2,
+            value: rotationMagnitude,
+          });
+        }
+      }
+    }
+  }, [addEvent]);
 
   // ------------------------------------------------
   // Kamera izni
@@ -178,7 +289,7 @@ export default function TripScreen({
     return () => {
       clearInterval(timer);
     };
-  }, [stage]);
+  }, [stage, addEvent]);
 
   // ------------------------------------------------
   // Sensörler
@@ -194,129 +305,7 @@ export default function TripScreen({
     return () => {
       stopSensors();
     };
-  }, [stage]);
-
-  // ------------------------------------------------
-  // Sensör verilerini işleme
-  // ------------------------------------------------
-
-  function handleSensorUpdate(
-    sensor: SensorState
-  ) {
-    const acceleration =
-      sensor.acceleration;
-
-    const rotation =
-      sensor.rotation;
-
-    if (acceleration) {
-      const magnitude = Math.sqrt(
-        acceleration.x * acceleration.x +
-          acceleration.y * acceleration.y +
-          acceleration.z * acceleration.z
-      );
-
-      setSensorAcceleration(magnitude);
-
-      /*
-       * Accelerometer yaklaşık 1g yerçekimi görür.
-       * Bu nedenle dinamik ivmeyi kabaca
-       * 1g'den sapma olarak değerlendiriyoruz.
-       */
-      const dynamicAcceleration =
-        Math.abs(magnitude - 1);
-
-      /*
-       * Çok yüksek ani ivme varsa
-       * olası çarpışma olarak işaretliyoruz.
-       *
-       * Bu "kesin kaza" değildir.
-       * Sadece sensör tabanlı şüpheli olaydır.
-       */
-      if (dynamicAcceleration > 2.5) {
-        const now = Date.now();
-
-        if (
-          now - lastCollisionRef.current >
-          COLLISION_COOLDOWN
-        ) {
-          lastCollisionRef.current = now;
-
-          addEvent({
-            type: "collision_suspected",
-            severity: 10,
-            value: dynamicAcceleration,
-          });
-        }
-      }
-    }
-
-    if (rotation) {
-      const rotationMagnitude =
-        Math.sqrt(
-          rotation.x * rotation.x +
-            rotation.y * rotation.y +
-            rotation.z * rotation.z
-        );
-
-      setSensorRotation(
-        rotationMagnitude
-      );
-
-      /*
-       * Jiroskop yüksek dönme hareketi
-       * algılarsa olası sert dönüş.
-       */
-      if (rotationMagnitude > 2.5) {
-        const now = Date.now();
-
-        if (
-          now - lastTurnRef.current >
-          TURN_COOLDOWN
-        ) {
-          lastTurnRef.current = now;
-
-          addEvent({
-            type: "hard_turn",
-            severity: 2,
-            value: rotationMagnitude,
-          });
-        }
-      }
-    }
-  }
-
-  // ------------------------------------------------
-  // Olay ekleme
-  // ------------------------------------------------
-
-  function addEvent(
-    event: Omit<
-      DrivingEvent,
-      "timestamp"
-    >
-  ) {
-    const completeEvent: DrivingEvent = {
-      ...event,
-      timestamp: Date.now(),
-    };
-
-    eventsRef.current = [
-      ...eventsRef.current,
-      completeEvent,
-    ];
-
-    setEvents([
-      ...eventsRef.current,
-    ]);
-
-    const newScore =
-      calculateDrivingScore(
-        eventsRef.current
-      );
-
-    setRiskScore(newScore);
-  }
+  }, [stage, handleSensorUpdate]);
 
   // ------------------------------------------------
   // GPS başlat
@@ -437,7 +426,7 @@ export default function TripScreen({
     const speedDifference =
       currentSpeed - previousSpeed;
 
-    const now = Date.now();
+    const now = location.timestamp;
 
     /*
      * Sert fren
@@ -568,10 +557,6 @@ export default function TripScreen({
       } else if (
         stage === "afterPhoto"
       ) {
-        setPostTripPhoto(
-          photo.uri
-        );
-
         await saveCurrentTrip(
           photo.uri
         );
@@ -607,7 +592,7 @@ export default function TripScreen({
     }
 
     startTimeRef.current =
-      Date.now();
+      eventTimestamp();
 
     previousLocationRef.current =
       null;
@@ -656,11 +641,11 @@ export default function TripScreen({
   async function saveCurrentTrip(
     finalPostPhoto: string
   ) {
-    if (!startTimeRef.current) {
+    if (!startTimeRef.current || savingRef.current) {
       return;
     }
 
-    setSaving(true);
+    savingRef.current = true;
     setStage("saving");
 
     try {
@@ -802,9 +787,9 @@ export default function TripScreen({
         "Sefer tamamlandı ancak veritabanına kaydedilemedi. İnternet bağlantısını kontrol edip tekrar deneyebilirsin."
       );
 
-      setStage("driving");
+      setStage("afterPhoto");
     } finally {
-      setSaving(false);
+      savingRef.current = false;
     }
   }
 
@@ -813,13 +798,6 @@ export default function TripScreen({
   // ------------------------------------------------
 
   function cancelTrip() {
-    locationSubscription.current?.remove();
-
-    locationSubscription.current =
-      null;
-
-    stopSensors();
-
     Alert.alert(
       "Sefer iptal edilsin mi?",
       "Bu sefer kaydedilmeyecek.",
@@ -832,6 +810,9 @@ export default function TripScreen({
           text: "İptal Et",
           style: "destructive",
           onPress: () => {
+            locationSubscription.current?.remove();
+            locationSubscription.current = null;
+            stopSensors();
             onCancel?.();
           },
         },
@@ -857,37 +838,6 @@ export default function TripScreen({
   // ------------------------------------------------
   // Yardımcı fonksiyonlar
   // ------------------------------------------------
-
-  function formatTime(
-    totalSeconds: number
-  ) {
-    const hours = Math.floor(
-      totalSeconds / 3600
-    );
-
-    const minutes = Math.floor(
-      (totalSeconds % 3600) / 60
-    );
-
-    const seconds =
-      totalSeconds % 60;
-
-    if (hours > 0) {
-      return `${String(
-        hours
-      ).padStart(2, "0")}:${String(
-        minutes
-      ).padStart(2, "0")}:${String(
-        seconds
-      ).padStart(2, "0")}`;
-    }
-
-    return `${String(
-      minutes
-    ).padStart(2, "0")}:${String(
-      seconds
-    ).padStart(2, "0")}`;
-  }
 
   function calculateDistanceKm(
     lat1: number,

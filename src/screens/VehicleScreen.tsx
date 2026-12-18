@@ -26,6 +26,7 @@ import {
 } from '../lib/utils';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
+import { reportVehicleIssue } from '../services/maintenance';
 
 type Props = {
   onStartTrip: () => void;
@@ -55,6 +56,7 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
   const isDemo = user?.id.startsWith('usr_demo_') ?? false;
   const [temperature, setTemperature] = useState(4.2);
   const [reported, setReported] = useState(false);
+  const [reportingIssue, setReportingIssue] = useState(false);
   const [now, setNow] = useState(0);
 
   useEffect(() => {
@@ -153,21 +155,40 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
     (b.date ? daysUntil(b.date) : Number.POSITIVE_INFINITY),
   );
 
-  function reportIssue() {
-    setReported(true);
-    sendNotification({
+  async function reportIssue() {
+    if (!vehicle || !user || reportingIssue || isFaultReported) return;
+    setReportingIssue(true);
+    try {
+      if (!isDemo) {
+        await reportVehicleIssue({
+          companyCode: user.companyCode,
+          vehicleId: vehicle.id,
+          vehiclePlate: vehicle.plate,
+          category: 'other',
+          title: 'Sürücü bakım/arıza bildirimi',
+          notes: 'Sürücü araç ekranından bildirim oluşturdu.',
+          reporterId: user.id,
+          reporterName: user.name,
+        });
+      }
+      setReported(true);
+      sendNotification({
       kind: 'maintenance',
       title: 'Araç arıza bildirimi',
       body: `${vehicle?.plate ?? 'Araç'} • ${user?.name ?? 'Sürücü'} tarafından bakım/arıza bildirimi oluşturuldu. ${vehicle?.brand ?? ''} ${vehicle?.model ?? ''}`,
       severity: 'warning',
-    });
-    Alert.alert(
-      'Bildirim oluşturuldu',
-      isDemo
-        ? 'Demo arıza bildirimi cihazdaki merkeze kaydedildi.'
-        : notificationsSyncError ??
-          'Arıza bildirimi şirket bildirim merkezine kaydedildi. Yöneticiler Bildirimler ekranından canlı görebilir.',
-    );
+      });
+      Alert.alert(
+        'Bildirim oluşturuldu',
+        isDemo
+          ? 'Demo arıza bildirimi cihazdaki merkeze kaydedildi.'
+          : notificationsSyncError ?? 'Arıza bildirimi bakım kayıtlarına ve şirket bildirim merkezine kaydedildi.',
+      );
+    } catch (error) {
+      Alert.alert('Bildirim kaydedilemedi', error instanceof Error ? error.message : 'Lütfen bağlantınızı kontrol edip tekrar deneyin.');
+    } finally {
+      setReportingIssue(false);
+    }
   }
 
   const isColdDanger = isDemo && (temperature > 8 || temperature < 2);
@@ -379,8 +400,8 @@ export function VehicleScreen({ onStartTrip, onNavigateAlerts }: Props) {
         <View style={styles.actionRow}>
           <GhostButton
             icon={isFaultReported ? 'checkmark-outline' : 'construct-outline'}
-            onPress={reportIssue}
-            title={isFaultReported ? 'Arıza bildirildi' : 'Arıza bildir'}
+            onPress={() => void reportIssue()}
+            title={reportingIssue ? 'Kaydediliyor…' : isFaultReported ? 'Arıza bildirildi' : 'Arıza bildir'}
             tone={isFaultReported ? 'success' : 'default'}
           />
           <GhostButton icon="document-text-outline" onPress={onNavigateAlerts} title="Bakım geçmişi" />
@@ -427,7 +448,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   plateText: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: 1,
@@ -515,7 +536,7 @@ const styles = StyleSheet.create({
   identityCell: {
     flex: 1,
     borderRadius: 10,
-    backgroundColor: 'rgba(3, 21, 30, 0.5)',
+    backgroundColor: colors.surfaceLight,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 9,
@@ -527,7 +548,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   identityValue: {
-    color: colors.ice,
+    color: colors.text,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.6,

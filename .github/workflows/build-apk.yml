@@ -1,7 +1,19 @@
 name: SEFERI APK Uretici
 
 on:
+  push:
+    branches: [diagnostic/full-quality-audit]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
+
+concurrency:
+  # Keep push and pull_request runs independent; otherwise they cancel each other on the same branch.
+  group: seferi-ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -10,22 +22,72 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Bagimliliklari Yukle
         run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Align Expo SDK dependencies
+        run: npx expo install --fix
+      - name: Persist aligned dependency versions
+        if: github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/full-quality-audit'
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "Expo dependency versions already aligned."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "fix: align dependencies with Expo SDK 58"
+          git push
+      - name: Validate AI Worker syntax
+        run: node --check server/seferi-ai/src/index.js
+      - name: Domain regression tests
+        run: node --test tests/domain.test.mjs
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: ESLint
+        run: npx expo lint
+      - name: Expo dependency and configuration diagnostics
+        run: npx expo-doctor@latest
+      - name: Android JavaScript bundle validation
+        run: npx expo export --platform android
       - name: Android Projesi ve Manifest Korumasi
         env:
           EXPO_NO_TELEMETRY: 1
         run: |
           npx expo prebuild --platform android --clean --no-install
           sed -i 's/newArchEnabled=false/newArchEnabled=true/g' android/gradle.properties || true
-          if ! grep -q "com.google.android.geo.API_KEY" android/app/src/main/AndroidManifest.xml; then
-            sed -i 's/<\/application>/<meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSySEFERI_PLACEHOLDER_KEY"\/>\n  <\/application>/' android/app/src/main/AndroidManifest.xml
+          grep -Fx 'android.enableMinifyInReleaseBuilds=false' android/gradle.properties
+          grep -Fx 'android.enableShrinkResourcesInReleaseBuilds=false' android/gradle.properties
+          test "$(grep -c '^android.enableMinifyInReleaseBuilds=' android/gradle.properties)" -eq 1
+          test "$(grep -c '^android.enableShrinkResourcesInReleaseBuilds=' android/gradle.properties)" -eq 1
+          # Never inject a fake Google Maps API key into the Android manifest.
+          # A missing Maps key should only disable map tiles, not compromise app startup.
+          if grep -q "AIzaSySEFERI_PLACEHOLDER_KEY" android/app/src/main/AndroidManifest.xml; then
+            echo "Invalid placeholder Maps key found in generated manifest."
+            exit 1
+          fi
+          # Build a phone-focused APK: the target Android device is ARM64.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          marker = "    defaultConfig {"
+          if marker not in s:
+              raise SystemExit("Could not locate defaultConfig in generated app/build.gradle")
+          if 'abiFilters "arm64-v8a"' not in s:
+              s = s.replace(marker, marker + '\n        ndk { abiFilters "arm64-v8a" }', 1)
+          p.write_text(s)
+          PY
+          RN_GRADLE_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$RN_GRADLE_SETTINGS" ] && grep -q "org.gradle.toolchains.foojay-resolver-convention" "$RN_GRADLE_SETTINGS"; then
+            sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' "$RN_GRADLE_SETTINGS"
           fi
       - name: JS Bundle ve APK Derle
         run: |
@@ -33,10 +95,131 @@ jobs:
           npx expo export:embed --platform android --entry-file node_modules/expo-router/entry.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res --dev false
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-      - name: APK Dosyasini Yukle
+          for attempt in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --no-configure-on-demand -PreactNativeArchitectures=arm64-v8a && exit 0
+            echo "Gradle build attempt $attempt failed; retrying after dependency refresh..."
+            sleep 15
+          done
+          exit 1
+      - name: Verify and preserve the single phone APK
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/SEFERI-ANDROID-ARM64.apk
+          echo "APK size:"
+          stat -c '%n %s bytes' dist/SEFERI-ANDROID-ARM64.apk
+          echo "APK package metadata:"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/aapt" dump badging dist/SEFERI-ANDROID-ARM64.apk > dist/apk-badging.txt
+          head -n 3 dist/apk-badging.txt
+          "$BUILD_TOOLS/apksigner" verify dist/SEFERI-ANDROID-ARM64.apk
+          echo "Native ABI contents:"
+          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk > dist/apk-entries.txt
+          grep '^lib/' dist/apk-entries.txt | cut -d/ -f2 | sort -u
+          grep -q '^lib/arm64-v8a/' dist/apk-entries.txt
+          if grep -Eq '^lib/(x86|x86_64|armeabi-v7a)/' dist/apk-entries.txt; then
+            echo "Unexpected non-ARM64 native libraries found."
+            exit 1
+          fi
+          sha256sum dist/SEFERI-ANDROID-ARM64.apk
+      # The production artifact stays ARM64-only. Build a temporary x86_64
+      # copy solely so CI can install and launch the same app on its Android emulator.
+      - name: Build temporary x86_64 startup-smoke APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          old = 'ndk { abiFilters "arm64-v8a" }'
+          if old not in s:
+              raise SystemExit("ARM64 ABI filter not found; refusing to alter an unknown Gradle configuration")
+          p.write_text(s.replace(old, 'ndk { abiFilters "x86_64" }', 1))
+          PY
+          cd android
+          ./gradlew clean assembleRelease --no-daemon --no-configure-on-demand -PreactNativeArchitectures=x86_64
+          cd ..
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/SEFERI-STARTUP-SMOKE-X86_64.apk
+          unzip -Z1 dist/SEFERI-STARTUP-SMOKE-X86_64.apk > dist/smoke-entries.txt
+          grep -q '^lib/x86_64/' dist/smoke-entries.txt
+      - name: Enable KVM when available
+        run: |
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          else
+            echo 'KVM unavailable; emulator must use the software fallback.'
+          fi
+      - name: Install and launch app on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          script: bash scripts/android-startup-smoke.sh
+      - name: Upload startup diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SEFERI-WORKING-APK
-          path: android/app/build/outputs/apk/debug/*.apk
-          
+          name: SEFERI-startup-diagnostics
+          path: dist/startup-*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload the single installable Android APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SEFERI-ANDROID-APK
+          path: dist/SEFERI-ANDROID-ARM64.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  firebase-rules:
+    name: Firebase Emulator Security Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Install isolated emulator test tooling
+        run: npm install --no-save --package-lock=false --legacy-peer-deps @firebase/rules-unit-testing firebase-tools
+      - name: Validate Firestore and Storage rules in emulators
+        run: npx firebase-tools emulators:exec --only firestore,storage --project demo-seferi-rules "node --test tests/firebase-rules.test.mjs"
+
+  ios-config-validation:
+    name: iOS Bundle and Native Configuration Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Align Expo SDK dependencies
+        run: npx expo install --fix
+      - name: Validate iOS JavaScript bundle
+        run: npx expo export --platform ios
+      - name: Generate and verify iOS native project
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx expo prebuild --platform ios --clean --no-install
+          test -d ios
+          test -f ios/*/Info.plist
+          grep -R -q 'com.seferi.fleet' ios
+          echo "iOS bundle and native project configuration validated."

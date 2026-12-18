@@ -1,0 +1,18 @@
+name = "seferi-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "seferi-fleet"
+
+[ai]
+binding = "AI"
+
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 12
+period = 60

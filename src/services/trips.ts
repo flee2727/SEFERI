@@ -40,7 +40,7 @@ export type TripData = {
     | "high"
     | "critical";
 
-  riskEvents: Array<{
+  riskEvents: {
     type:
       | "hard_brake"
       | "hard_acceleration"
@@ -59,7 +59,7 @@ export type TripData = {
     longitude?: number;
 
     value?: number;
-  }>;
+  }[];
 
   hardBrakes: number;
 

@@ -21,6 +21,7 @@ let sensorsSupported = Platform.OS !== 'web';
 
 export function startSensors(onUpdate?: (state: SensorState) => void) {
   if (!sensorsSupported) return;
+  stopSensors();
 
   try {
     Accelerometer.setUpdateInterval(250);

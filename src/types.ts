@@ -117,7 +117,8 @@ export type NotificationKind =
   | 'status'
   | 'break'
   | 'coldchain'
-  | 'system';
+  | 'system'
+  | 'announcement';
 
 export type AppNotification = {
   id: string;
@@ -173,4 +174,63 @@ export type HealthState = {
   onBreak: boolean;
   breaks: number;
   bpmSeries: number[];
+};
+
+
+export type MaintenanceStatus = 'reported' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+
+export type MaintenanceCategory = 'engine' | 'brakes' | 'tires' | 'electrical' | 'cooling' | 'inspection' | 'other';
+
+export type MaintenanceRecord = {
+  id: string;
+  companyCode: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  category: MaintenanceCategory;
+  title: string;
+  notes?: string;
+  status: MaintenanceStatus;
+  dueDate?: string;
+  dueOdometerKm?: number;
+  reportedBy: string;
+  reportedByName: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  completionNotes?: string;
+};
+
+
+export type FuelEntry = {
+  id: string;
+  companyCode: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  litres: number;
+  unitPrice: number;
+  totalCost: number;
+  odometerKm: number;
+  filledAt: string;
+  recordedBy: string;
+  recordedByName: string;
+  createdAt: string;
+};
+
+
+export type CompanyDocumentCategory = 'vehicle' | 'driver' | 'trip' | 'delivery' | 'company';
+
+export type CompanyDocument = {
+  id: string;
+  companyCode: string;
+  category: CompanyDocumentCategory;
+  title: string;
+  fileName: string;
+  storagePath: string;
+  contentType: string;
+  sizeBytes: number;
+  sharedWithDrivers: boolean;
+  uploadedBy: string;
+  createdAt: string;
+  status: 'pending' | 'available';
 };

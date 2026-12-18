@@ -13,7 +13,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +31,7 @@ import {
   TextField,
   ToggleRow,
 } from '../components/ui';
-import { colors, fonts, gradients, radius, shadow } from '../design/theme';
+import { colors, gradients, radius, shadow } from '../design/theme';
 import {
   clamp,
   createId,
@@ -46,6 +45,7 @@ import {
   scoreLabel,
   scoreTone,
 } from '../lib/utils';
+import { tripDurationSeconds } from '../lib/tripTiming';
 import { useAuth } from '../providers/AuthProvider';
 import { useFleet } from '../providers/FleetProvider';
 import {
@@ -64,12 +64,12 @@ type DeliveryStatus = TripRecord['deliveryStatus'];
 const SPEED_LIMIT = 120;
 const MAX_GPS_POINTS = 80;
 
-const deliveryOptions: Array<{
+const deliveryOptions: {
   key: DeliveryStatus;
   title: string;
   icon: IconName;
   tone: 'success' | 'info' | 'warning' | 'danger';
-}> = [
+}[] = [
   { key: 'delivered', title: 'Teslim edildi', icon: 'checkmark-circle-outline', tone: 'success' },
   { key: 'partial', title: 'Kısmi teslim', icon: 'remove-circle-outline', tone: 'info' },
   { key: 'damaged', title: 'Hasarlı', icon: 'alert-circle-outline', tone: 'warning' },
@@ -117,8 +117,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [stage, setStage] = useState<Stage>('setup');
   const [tripType, setTripType] = useState<'solo' | 'shared'>('solo');
   const [coDriver, setCoDriver] = useState('');
-  const [routeFrom, setRouteFrom] = useState(assignment?.routeFrom ?? 'İstanbul, Hadımköy');
-  const [routeTo, setRouteTo] = useState(assignment?.routeTo ?? 'Ankara, Sincan');
+  const [routeFrom, setRouteFrom] = useState(assignment?.routeFrom ?? (isDemo ? 'İstanbul, Hadımköy' : ''));
+  const [routeTo, setRouteTo] = useState(assignment?.routeTo ?? (isDemo ? 'Ankara, Sincan' : ''));
   const [trailerLocked, setTrailerLocked] = useState(true);
   const [trailerSealed, setTrailerSealed] = useState(true);
   const [sealNo, setSealNo] = useState(`ML-${String(Math.floor(100000 + Math.random() * 899999))}`);
@@ -134,7 +134,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [events, setEvents] = useState<TripEvent[]>([]);
   const [sensorMagnitude, setSensorMagnitude] = useState(0);
   const [position, setPosition] = useState({ latitude: 41.0082, longitude: 28.9784 });
-  const [path, setPath] = useState<Array<[number, number]>>([]);
+  const [path, setPath] = useState<[number, number][]>([]);
   const [temperature, setTemperature] = useState(3.8);
   const [gpsReady, setGpsReady] = useState(false);
   const [liveSyncIssue, setLiveSyncIssue] = useState<string | null>(null);
@@ -157,6 +157,11 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const cameraRef = useRef<CameraView | null>(null);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
   const startTimeRef = useRef<number | null>(null);
+  const endTimeRef = useRef<number | null>(null);
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const trackingRef = useRef(false);
+  const backgroundStartupRef = useRef<Promise<boolean> | null>(null);
   const tripDraftRef = useRef<TripRecord | null>(null);
   const activeTripIdRef = useRef<string | null>(null);
   const lastLiveWriteRef = useRef(0);
@@ -171,7 +176,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const maxSpeedRef = useRef(0);
   const distanceRef = useRef(0);
   const eventsRef = useRef<TripEvent[]>([]);
-  const pathRef = useRef<Array<[number, number]>>([]);
+  const pathRef = useRef<[number, number][]>([]);
   const tempMinRef = useRef(99);
   const tempMaxRef = useRef(-99);
   const lastSpeedingRef = useRef(0);
@@ -180,9 +185,17 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const breakAlertedRef = useRef(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      const wasTracking = trackingRef.current;
+      trackingRef.current = false;
       locationSubscription.current?.remove();
       stopSensors();
+      if (wasTracking) {
+        void Promise.resolve(backgroundStartupRef.current).catch(() => undefined)
+          .then(() => stopBackgroundLiveLocation()).catch(() => undefined);
+      }
     };
   }, []);
 
@@ -293,6 +306,14 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   }
 
   async function startDriving(photo?: string) {
+    if (!mountedRef.current || startTimeRef.current) return;
+    if (!isDemo && (!myVehicle || myVehicle.status !== 'idle' || !routeFrom.trim() || !routeTo.trim())) {
+      Alert.alert('Sefer bilgileri eksik', 'Hazır bir araç, çıkış ve varış noktası gereklidir.');
+      setStage('setup');
+      return;
+    }
+    trackingRef.current = true;
+    endTimeRef.current = null;
     setPrePhoto(photo);
     setStage('driving');
     startTimeRef.current = Date.now();
@@ -351,21 +372,25 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   async function beginLocationTracking() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
+      if (!trackingRef.current) return;
       if (status !== 'granted') {
         setGpsReady(false);
         setLiveSyncIssue('Konum izni verilmedi; sefer GPS verisi kaydedilmeyecek.');
         return;
       }
-      locationSubscription.current = await Location.watchPositionAsync(
+      const subscription = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
           timeInterval: 1000,
           distanceInterval: 3,
         },
-        handleLocation,
+        (location) => { if (trackingRef.current) handleLocation(location); },
       );
+      if (!trackingRef.current) { subscription.remove(); return; }
+      locationSubscription.current = subscription;
       if (!isDemo && user?.role === 'driver' && user.companyCode) {
         const backgroundPermission = await Location.getBackgroundPermissionsAsync();
+        if (!trackingRef.current) return;
         let shouldRequestBackground = backgroundPermission.status === 'granted';
         if (!shouldRequestBackground && Platform.OS !== 'web') {
           shouldRequestBackground = await new Promise<boolean>((resolve) => {
@@ -378,15 +403,17 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               ],
             );
           });
+          if (!trackingRef.current) return;
           if (shouldRequestBackground) {
             const permission = await Location.requestBackgroundPermissionsAsync();
             shouldRequestBackground = permission.status === 'granted';
           }
         }
 
+        if (!trackingRef.current) return;
         if (shouldRequestBackground && Platform.OS !== 'web') {
           try {
-            await startBackgroundLiveLocation({
+            const startup = startBackgroundLiveLocation({
               driverId: user.id,
               companyCode: user.companyCode,
               driverName: user.name,
@@ -398,8 +425,9 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
               plate: myVehicle?.plate ?? '—',
               vehicleLabel: myVehicle ? `${myVehicle.brand} ${myVehicle.model}` : 'Araç ataması yok',
             });
-            backgroundLocationStartedRef.current = true;
-            setLiveSyncIssue(null);
+            backgroundStartupRef.current = startup;
+            backgroundLocationStartedRef.current = await startup;
+            if (trackingRef.current) setLiveSyncIssue(null);
           } catch {
             setLiveSyncIssue('Arka plan GPS başlatılamadı; konum yalnızca uygulama açıkken paylaşılır.');
           }
@@ -418,7 +446,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
     const coords = location.coords;
     if (
       !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
-      coords.accuracy == null || coords.accuracy > 100
+      coords.accuracy == null || !Number.isFinite(coords.accuracy) || coords.accuracy < 0 || coords.accuracy > 100
     ) {
       if (!isDemo) setLiveSyncIssue('GPS doğruluğu 100 m sınırını aşıyor; bu konum kaydedilmedi.');
       return;
@@ -572,8 +600,11 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   function finishDriving() {
     if (!isDemo && !gpsFixRef.current) {
       Alert.alert('GPS konumu alınmadı', 'Doğrulanabilir bir GPS noktası olmadan seferi bitiremezsiniz. Konum iznini ve cihaz GPS’ini kontrol edin.');
+      setFinishing(false);
       return;
     }
+    endTimeRef.current = Date.now();
+    trackingRef.current = false;
     locationSubscription.current?.remove();
     locationSubscription.current = null;
     stopSensors();
@@ -583,7 +614,13 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   }
 
   async function markLiveLocationIdle() {
+    await backgroundStartupRef.current?.catch(() => undefined);
     const wasBackgroundLocationStarted = backgroundLocationStartedRef.current;
+    if (isDemo) {
+      setLiveDrivers((current) => current.map((driver) => driver.id === `live_${user?.id ?? 'me'}`
+        ? { ...driver, status: 'idle', speedKmh: 0, updatedAt: Date.now() } : driver));
+      return;
+    }
     try {
       await stopBackgroundLiveLocation();
       backgroundLocationStartedRef.current = false;
@@ -613,6 +650,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         text: 'İptal et',
         style: 'destructive',
         onPress: () => {
+          trackingRef.current = false;
           locationSubscription.current?.remove();
           locationSubscription.current = null;
           stopSensors();
@@ -666,19 +704,20 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   }
 
   async function finalizeTrip() {
-    if (!startTimeRef.current) return;
+    if (!startTimeRef.current || savingRef.current) return;
     if (routeFrom.trim().length > 160 || routeTo.trim().length > 160 || deliveryNote.trim().length > 1000) {
       Alert.alert('Bilgi alanı çok uzun', 'Çıkış ve varış en fazla 160, teslim notu en fazla 1.000 karakter olabilir.');
       return;
     }
+    savingRef.current = true;
     setError(null);
     setStage('saving');
 
     try {
       let trip = tripDraftRef.current;
       if (!trip) {
-        const end = Date.now();
-        const durationSeconds = Math.max(1, Math.floor((end - startTimeRef.current) / 1000));
+        const end = endTimeRef.current ?? Date.now();
+        const durationSeconds = tripDurationSeconds(startTimeRef.current, end);
         const finalEvents = eventsRef.current;
         const finalScore = scoreFromEvents(finalEvents);
         const finalFuel = estimateFuel(distanceRef.current, myVehicle?.fuelConsumption ?? 31.5);
@@ -745,6 +784,8 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
       console.error('[trip] kayıt hatası', saveError);
       setError('Sefer kaydedilemedi. Lütfen tekrar deneyin.');
       setStage('delivery');
+    } finally {
+      savingRef.current = false;
     }
   }
 
@@ -845,7 +886,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         <View style={styles.savingWrap}>
           <View style={styles.savingIcon}>
             <LinearGradient colors={gradients.primary} style={StyleSheet.absoluteFill} />
-            <Ionicons color={colors.backgroundDeep} name="shield-checkmark" size={34} />
+            <Ionicons color={colors.onPrimary} name="shield-checkmark" size={34} />
           </View>
           <Text style={styles.savingTitle}>Sefer kaydediliyor</Text>
           <Text style={styles.savingText}>
@@ -870,7 +911,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
         >
           <View style={styles.doneIcon}>
             <LinearGradient colors={gradients.success} style={StyleSheet.absoluteFill} />
-            <Ionicons color={colors.backgroundDeep} name="checkmark" size={32} />
+            <Ionicons color={colors.onPrimary} name="checkmark" size={32} />
           </View>
           <Text style={styles.doneTitle}>Sefer tamamlandı</Text>
           <Text style={styles.doneSubtitle}>
@@ -1448,7 +1489,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
 
           <PrimaryButton
             icon="camera-outline"
-            disabled={!isDemo && (!myVehicle || myVehicle.status !== 'idle')}
+            disabled={!isDemo && (!myVehicle || myVehicle.status !== 'idle' || !routeFrom.trim() || !routeTo.trim())}
             onPress={() => setStage('prePhoto')}
             style={styles.startButton}
             title={!isDemo && !myVehicle ? 'ARAÇ ATAMASI BEKLENİYOR' : !isDemo && myVehicle?.status === 'maintenance' ? 'ARAÇ BAKIMDA' : !isDemo && myVehicle?.status === 'active' ? 'ARAÇ ZATEN SEFERDE' : 'SEFER ÖNCESİ FOTOĞRAF ÇEK'}
@@ -1499,7 +1540,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   assignmentTime: {
-    color: colors.ice,
+    color: colors.text,
     fontSize: 12,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
@@ -1553,14 +1594,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(5, 25, 36, 0.5)',
+    backgroundColor: colors.surfaceLight,
     padding: 13,
     justifyContent: 'center',
     gap: 7,
   },
   tripTypeCardActive: {
     borderColor: 'rgba(53, 224, 232, 0.36)',
-    backgroundColor: 'rgba(22, 72, 87, 0.42)',
+    backgroundColor: colors.ice,
   },
   tripTypeText: {
     color: colors.textMuted,
@@ -1672,7 +1713,7 @@ const styles = StyleSheet.create({
     maxWidth: 300,
   },
   cameraBottom: { gap: 16, paddingBottom: 10 },
-  permissionCard: { backgroundColor: 'rgba(5, 24, 34, 0.84)' },
+  permissionCard: { backgroundColor: colors.surface },
   permissionTitle: {
     color: colors.text,
     fontSize: 13,
@@ -1747,7 +1788,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   livePlate: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 24,
     fontWeight: '900',
     letterSpacing: 0.5,
@@ -1797,7 +1838,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   mapSpeedUnit: {
-    color: colors.turquoise,
+    color: colors.white,
     fontSize: 8,
     fontWeight: '700',
   },
@@ -1807,7 +1848,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(4, 26, 36, 0.94)',
+    backgroundColor: colors.surfaceLight,
   },
   mapFooterItem: {
     flexDirection: 'row',
@@ -1834,7 +1875,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   timerValue: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 25,
     fontWeight: '900',
     letterSpacing: 0.4,
@@ -1842,7 +1883,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   timerHint: {
-    color: colors.textFaint,
+    color: colors.textMuted,
     fontSize: 8,
     marginTop: 3,
   },
@@ -1860,9 +1901,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   smallMetricUnit: {
-    color: colors.textMuted,
-    fontSize: 8,
-    fontWeight: '600',
+    color: colors.textSecondary,
+    fontSize: 9,
+    fontWeight: '700',
   },
   smallMetricHint: {
     color: colors.textFaint,
@@ -2097,14 +2138,14 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: 'rgba(5, 25, 36, 0.48)',
+    backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
   deliveryOptionActive: {
     borderColor: 'rgba(53, 224, 232, 0.36)',
-    backgroundColor: 'rgba(22, 72, 87, 0.42)',
+    backgroundColor: colors.ice,
   },
   deliveryOptionText: {
     color: colors.textMuted,
@@ -2198,7 +2239,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   donePlate: {
-    color: colors.white,
+    color: colors.text,
     fontSize: 20,
     fontWeight: '900',
   },
@@ -2227,7 +2268,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   sealValue: {
-    color: colors.ice,
+    color: colors.text,
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.8,

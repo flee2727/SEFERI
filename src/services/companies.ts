@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDoc,
   onSnapshot,
   query,
   runTransaction,
@@ -33,6 +32,7 @@ export async function registerCompanyWithManager(input: {
   }
 
   let chosenCode = '';
+  let chosenName = companyName;
 
   const managerUserRef = doc(db, 'users', input.managerUid);
 
@@ -42,7 +42,17 @@ export async function registerCompanyWithManager(input: {
     const companyRef = doc(db, 'companies', candidate);
 
     try {
-      await runTransaction(db, async (transaction) => {
+      const selected = await runTransaction(db, async (transaction) => {
+        const manager = (await transaction.get(managerUserRef)).data();
+        if (manager?.accountStatus === 'active' && manager.role === 'manager'
+          && typeof manager.companyCode === 'string' && manager.companyCode.length > 0
+          && typeof manager.companyName === 'string' && manager.companyName.length > 0) {
+          return { code: manager.companyCode, name: manager.companyName };
+        }
+        if (manager?.accountStatus !== 'pending' || manager.role !== 'pending'
+          || manager.requestedRole !== 'manager' || manager.requestedCompanyName !== companyName) {
+          throw new Error('Şirket başvurusu değişti veya geçersiz. Profilinizi yeniden kontrol edin.');
+        }
         const directorySnap = await transaction.get(directoryRef);
 
         if (directorySnap.exists()) {
@@ -69,9 +79,11 @@ export async function registerCompanyWithManager(input: {
           companyName,
           updatedAt: serverTimestamp(),
         });
+        return { code: candidate, name: companyName };
       });
 
-      chosenCode = candidate;
+      chosenCode = selected.code;
+      chosenName = selected.name;
       break;
     } catch (error) {
       if (error instanceof Error && error.message === 'COMPANY_CODE_TAKEN') {
@@ -87,7 +99,7 @@ export async function registerCompanyWithManager(input: {
 
   return {
     code: chosenCode,
-    name: companyName,
+    name: chosenName,
     createdAt: new Date().toISOString(),
   };
 }

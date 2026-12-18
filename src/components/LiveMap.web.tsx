@@ -6,14 +6,14 @@ import { buildMapHtml } from './mapHtml';
 
 export type LiveMapProps = {
   markers: MapMarker[];
-  path?: Array<[number, number]>;
+  path?: [number, number][];
   height?: number;
   mode?: 'driver' | 'fleet';
   onSelect?: (id: string) => void;
   style?: StyleProp<ViewStyle>;
 };
 
-export function LiveMap({ markers, path, height = 260, mode = 'fleet', style }: LiveMapProps) {
+export function LiveMap({ markers, path, height = 260, mode = 'fleet', onSelect, style }: LiveMapProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const html = useMemo(() => buildMapHtml({ markers, path, mode }), [markers, path, mode]);
   const payload = useMemo(() => ({ markers, path, mode }), [markers, path, mode]);
@@ -23,6 +23,16 @@ export function LiveMap({ markers, path, height = 260, mode = 'fleet', style }: 
     if (!frame?.contentWindow) return;
     frame.contentWindow.postMessage({ type: 'seferi:update', payload }, '*');
   }, [payload]);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; id?: string } | null;
+      if (data?.type === 'markerPress' && typeof data.id === 'string') onSelect?.(data.id);
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onSelect]);
 
   return (
     <View style={[styles.wrap, { height }, style]}>

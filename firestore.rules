@@ -171,9 +171,7 @@ service cloud.firestore {
           && request.resource.data.name.size() >= 2
           && request.resource.data.name.size() <= 120
           && request.resource.data.name == profile(request.auth.uid).requestedCompanyName
-          && request.resource.data.createdAt == request.time
-          && getAfter(/databases/$(database)/documents/companyCodeDirectory/$(companyCode)).data.active == true
-          && getAfter(/databases/$(database)/documents/companyCodeDirectory/$(companyCode)).data.code == companyCode);
+          && request.resource.data.createdAt == request.time);
       allow update: if isSystemAdmin() || isManagerFor(companyCode);
       allow delete: if isSystemAdmin();
 
@@ -310,6 +308,129 @@ service cloud.firestore {
       allow delete: if isSystemAdmin() || isManagerFor(resource.data.companyCode);
     }
 
+    match /maintenanceRecords/{recordId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser()
+          && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager'
+            || resource.data.reportedBy == request.auth.uid
+            || (exists(/databases/$(database)/documents/vehicles/$(resource.data.vehicleId))
+              && get(/databases/$(database)/documents/vehicles/$(resource.data.vehicleId)).data.driverId == request.auth.uid)));
+      allow create: if isSystemAdmin()
+        || (isManagerFor(request.resource.data.companyCode)
+          && request.resource.data.keys().hasAll(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'notes', 'status', 'dueDate', 'dueOdometerKm', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == request.resource.data.companyCode
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && request.resource.data.category in ['engine', 'brakes', 'tires', 'electrical', 'cooling', 'inspection', 'other']
+          && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 120
+          && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
+          && request.resource.data.status in ['scheduled', 'in_progress', 'completed', 'cancelled']
+          && (!('dueDate' in request.resource.data) || (request.resource.data.dueDate is string && request.resource.data.dueDate.size() <= 40))
+          && (!('dueOdometerKm' in request.resource.data) || (request.resource.data.dueOdometerKm is number && request.resource.data.dueOdometerKm >= 0 && request.resource.data.dueOdometerKm <= 10000000))
+          && request.resource.data.reportedBy is string && request.resource.data.reportedByName is string
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time)
+        || (isActiveDriver()
+          && request.resource.data.companyCode == profile(request.auth.uid).companyCode
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == profile(request.auth.uid).companyCode
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.driverId == request.auth.uid
+          && request.resource.data.keys().hasAll(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['companyCode', 'vehicleId', 'vehiclePlate', 'category', 'title', 'notes', 'status', 'reportedBy', 'reportedByName', 'createdBy', 'createdAt', 'updatedAt'])
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && request.resource.data.category in ['engine', 'brakes', 'tires', 'electrical', 'cooling', 'inspection', 'other']
+          && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 120
+          && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1500))
+          && request.resource.data.status == 'reported'
+          && request.resource.data.reportedBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time);
+      allow update: if isSystemAdmin()
+        || (isManagerFor(resource.data.companyCode)
+          && request.resource.data.companyCode == resource.data.companyCode
+          && request.resource.data.vehicleId == resource.data.vehicleId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'dueDate', 'dueOdometerKm', 'completionNotes', 'completedAt', 'updatedAt'])
+          && request.resource.data.status in ['reported', 'scheduled', 'in_progress', 'completed', 'cancelled']
+          && (!('dueDate' in request.resource.data) || (request.resource.data.dueDate is string && request.resource.data.dueDate.size() <= 40))
+          && (!('dueOdometerKm' in request.resource.data) || (request.resource.data.dueOdometerKm is number && request.resource.data.dueOdometerKm >= 0 && request.resource.data.dueOdometerKm <= 10000000))
+          && (!('completionNotes' in request.resource.data) || (request.resource.data.completionNotes is string && request.resource.data.completionNotes.size() <= 1500))
+          && (!('completedAt' in request.resource.data) || request.resource.data.completedAt is string));
+      allow delete: if isSystemAdmin();
+    }
+
+    match /fuelEntries/{entryId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser() && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager' || resource.data.recordedBy == request.auth.uid));
+      allow create: if isSystemAdmin()
+        || (isActiveUser()
+          && request.resource.data.keys().hasAll([
+            'companyCode', 'vehicleId', 'vehiclePlate', 'litres', 'unitPrice',
+            'totalCost', 'odometerKm', 'filledAt', 'recordedBy', 'recordedByName', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'companyCode', 'vehicleId', 'vehiclePlate', 'litres', 'unitPrice',
+            'totalCost', 'odometerKm', 'filledAt', 'recordedBy', 'recordedByName', 'createdAt'
+          ])
+          && request.resource.data.companyCode == profile(request.auth.uid).companyCode
+          && request.resource.data.vehicleId is string
+          && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+          && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.companyCode == profile(request.auth.uid).companyCode
+          && request.resource.data.vehiclePlate == get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.plate
+          && (profile(request.auth.uid).role == 'manager'
+            || (isActiveDriver()
+              && get(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId)).data.driverId == request.auth.uid))
+          && request.resource.data.litres is number && request.resource.data.litres > 0 && request.resource.data.litres <= 2000
+          && request.resource.data.unitPrice is number && request.resource.data.unitPrice > 0 && request.resource.data.unitPrice <= 1000
+          && request.resource.data.totalCost is number
+          && request.resource.data.totalCost == request.resource.data.litres * request.resource.data.unitPrice
+          && request.resource.data.odometerKm is number && request.resource.data.odometerKm >= 0 && request.resource.data.odometerKm <= 10000000
+          && request.resource.data.filledAt is string && request.resource.data.filledAt.size() <= 40
+          && request.resource.data.recordedBy == request.auth.uid
+          && request.resource.data.recordedByName is string && request.resource.data.recordedByName.size() >= 2 && request.resource.data.recordedByName.size() <= 100
+          && request.resource.data.createdAt == request.time);
+      allow update, delete: if isSystemAdmin();
+    }
+
+    match /companyDocuments/{documentId} {
+      allow read: if isSystemAdmin()
+        || (isActiveUser()
+          && resource.data.companyCode == profile(request.auth.uid).companyCode
+          && (profile(request.auth.uid).role == 'manager'
+            || (resource.data.sharedWithDrivers == true && resource.data.status == 'available')));
+      allow create: if isManagerFor(request.resource.data.companyCode)
+        && request.resource.data.keys().hasAll([
+          'companyCode', 'category', 'title', 'fileName', 'storagePath',
+          'contentType', 'sizeBytes', 'sharedWithDrivers', 'uploadedBy', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'companyCode', 'category', 'title', 'fileName', 'storagePath',
+          'contentType', 'sizeBytes', 'sharedWithDrivers', 'uploadedBy', 'status', 'createdAt'
+        ])
+        && request.resource.data.category in ['vehicle', 'driver', 'trip', 'delivery', 'company']
+        && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 120
+        && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 120
+        && request.resource.data.storagePath is string
+        && request.resource.data.storagePath.matches('companies/' + request.resource.data.companyCode + '/documents/' + documentId + '/.*')
+        && request.resource.data.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && request.resource.data.sizeBytes is number && request.resource.data.sizeBytes > 0 && request.resource.data.sizeBytes <= 10485760
+        && request.resource.data.sharedWithDrivers is bool
+        && request.resource.data.uploadedBy == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isManagerFor(resource.data.companyCode)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sharedWithDrivers'])
+        && request.resource.data.companyCode == resource.data.companyCode
+        && request.resource.data.uploadedBy == resource.data.uploadedBy
+        && request.resource.data.sharedWithDrivers is bool
+        && request.resource.data.status in ['pending', 'available'];
+      allow delete: if isSystemAdmin();
+    }
+
     match /trips/{tripId} {
       allow read: if isSystemAdmin()
         || (isActiveUser()
@@ -417,8 +538,9 @@ service cloud.firestore {
             || (request.resource.data.readBy is map && request.resource.data.readBy.size() == 0))
           && request.resource.data.syncedAt == request.time
           && request.resource.data.kind in [
-            'utts', 'fuel', 'maintenance', 'violation', 'status', 'break', 'coldchain', 'system'
+            'utts', 'fuel', 'maintenance', 'violation', 'status', 'break', 'coldchain', 'system', 'announcement'
           ]
+          && (request.resource.data.kind != 'announcement' || profile(request.auth.uid).role == 'manager')
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 160
           && request.resource.data.body is string

@@ -17,9 +17,8 @@ permissions:
 
 jobs:
   build:
-    # Pin a supported hosted image; ubuntu-latest currently resolves to 26.04,
-    # where the Android emulator action did not create emulator-5554.
-    runs-on: ubuntu-24.04
+    # Use the known-stable Ubuntu 22.04 hosted image for the Android emulator.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,7 +69,6 @@ jobs:
             exit 1
           fi
           # Build a phone-focused APK: the target Android device is ARM64.
-          # Excluding emulator/legacy ABIs avoids bundling three extra native-library sets.
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle")
@@ -82,9 +80,6 @@ jobs:
               s = s.replace(marker, marker + '\n        ndk { abiFilters "arm64-v8a" }', 1)
           p.write_text(s)
           PY
-          # The hosted runner already provides Temurin 21. Foojay is only
-          # needed to download a missing JDK; CI uses its installed JDK.
-          # Avoid a separate Plugin Portal dependency for this optional resolver.
           RN_GRADLE_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
           if [ -f "$RN_GRADLE_SETTINGS" ] && grep -q "org.gradle.toolchains.foojay-resolver-convention" "$RN_GRADLE_SETTINGS"; then
             sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' "$RN_GRADLE_SETTINGS"
@@ -151,7 +146,7 @@ jobs:
       - name: Install and launch app on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -159,6 +154,7 @@ jobs:
           disable-animations: true
           script: |
             set -e
+            adb devices
             adb install -r dist/SEFERI-STARTUP-SMOKE-X86_64.apk
             adb logcat -c
             adb shell monkey -p com.seferi.fleet -c android.intent.category.LAUNCHER 1

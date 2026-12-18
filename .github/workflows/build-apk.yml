@@ -126,6 +126,47 @@ jobs:
           path: dist/SEFERI-ANDROID-ARM64.apk
           if-no-files-found: error
           retention-days: 14
+      # The production artifact stays ARM64-only. Build a temporary x86_64
+      # copy solely so CI can install and launch the same app on its Android emulator.
+      - name: Build temporary x86_64 startup-smoke APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          old = 'ndk { abiFilters "arm64-v8a" }'
+          if old not in s:
+              raise SystemExit("ARM64 ABI filter not found; refusing to alter an unknown Gradle configuration")
+          p.write_text(s.replace(old, 'ndk { abiFilters "x86_64" }', 1))
+          PY
+          cd android
+          ./gradlew clean assembleRelease --no-daemon --no-configure-on-demand -PreactNativeArchitectures=x86_64
+          cd ..
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/SEFERI-STARTUP-SMOKE-X86_64.apk
+          unzip -Z1 dist/SEFERI-STARTUP-SMOKE-X86_64.apk | grep -q '^lib/x86_64/'
+      - name: Install and launch app on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -e
+            adb install -r dist/SEFERI-STARTUP-SMOKE-X86_64.apk
+            adb logcat -c
+            adb shell monkey -p com.seferi.fleet -c android.intent.category.LAUNCHER 1
+            sleep 25
+            if ! adb shell pidof com.seferi.fleet >/dev/null; then
+              echo "SEFERI process exited after launch. Recent Android crash logs:"
+              adb logcat -d -t 6000 | grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ReactNativeJS|SoLoader|UnsatisfiedLinkError|Process: com.seferi.fleet" || adb logcat -d -t 1200
+              exit 1
+            fi
+            echo "SEFERI stayed alive for 25 seconds after cold launch."
+            adb logcat -d -t 3000 | grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ReactNativeJS|SoLoader|UnsatisfiedLinkError" && exit 1 || true
 
   firebase-rules:
     name: Firebase Emulator Security Tests

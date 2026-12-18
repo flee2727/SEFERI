@@ -10,13 +10,14 @@ import { SymbolView } from 'expo-symbols';
 import type { ComponentType, Ref } from 'react';
 import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
 
-const CompatiblePressable = Pressable as unknown as ComponentType<React.ComponentProps<typeof Pressable> & { ref?: Ref<View> }>;
 
 import { ExternalLink } from './external-link';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+
+const CompatiblePressable = Pressable as unknown as ComponentType<React.ComponentProps<typeof Pressable> & { ref?: Ref<View> }>;
 
 export default function AppTabs() {
   return (

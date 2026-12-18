@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, gradients, radius, shadow, spacing } from '../design/theme';
+import { colors, fonts, gradients, radius, shadow } from '../design/theme';
 import { initials } from '../lib/utils';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];

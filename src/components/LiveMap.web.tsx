@@ -6,7 +6,7 @@ import { buildMapHtml } from './mapHtml';
 
 export type LiveMapProps = {
   markers: MapMarker[];
-  path?: Array<[number, number]>;
+  path?: [number, number][];
   height?: number;
   mode?: 'driver' | 'fleet';
   onSelect?: (id: string) => void;

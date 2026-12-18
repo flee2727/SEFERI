@@ -427,7 +427,7 @@ export function FleetProvider({ children }: { children: React.ReactNode }) {
         setNotificationsSyncError('Bildirimler Firebase üzerinden alınamadı. Bağlantıyı ve şirket izinlerini kontrol edin.');
       },
     );
-  }, [readyScope, fleetStorage.scope, fleetStorage.isDemo, user?.companyCode]);
+  }, [readyScope, fleetStorage.scope, fleetStorage.isDemo, user?.companyCode, user?.id]);
 
   const assignTrip = useCallback(
     async (input: AssignTripInput) => {

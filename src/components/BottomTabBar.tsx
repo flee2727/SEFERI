@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, gradients, radius } from '../design/theme';
+import { colors } from '../design/theme';
 import type { TabKey } from '../design/theme';
 import { CountBadge } from './ui';
 

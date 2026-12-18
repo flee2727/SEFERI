@@ -13,7 +13,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +31,7 @@ import {
   TextField,
   ToggleRow,
 } from '../components/ui';
-import { colors, fonts, gradients, radius, shadow } from '../design/theme';
+import { colors, gradients, radius, shadow } from '../design/theme';
 import {
   clamp,
   createId,
@@ -64,12 +63,12 @@ type DeliveryStatus = TripRecord['deliveryStatus'];
 const SPEED_LIMIT = 120;
 const MAX_GPS_POINTS = 80;
 
-const deliveryOptions: Array<{
+const deliveryOptions: {
   key: DeliveryStatus;
   title: string;
   icon: IconName;
   tone: 'success' | 'info' | 'warning' | 'danger';
-}> = [
+}[] = [
   { key: 'delivered', title: 'Teslim edildi', icon: 'checkmark-circle-outline', tone: 'success' },
   { key: 'partial', title: 'Kısmi teslim', icon: 'remove-circle-outline', tone: 'info' },
   { key: 'damaged', title: 'Hasarlı', icon: 'alert-circle-outline', tone: 'warning' },
@@ -134,7 +133,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const [events, setEvents] = useState<TripEvent[]>([]);
   const [sensorMagnitude, setSensorMagnitude] = useState(0);
   const [position, setPosition] = useState({ latitude: 41.0082, longitude: 28.9784 });
-  const [path, setPath] = useState<Array<[number, number]>>([]);
+  const [path, setPath] = useState<[number, number][]>([]);
   const [temperature, setTemperature] = useState(3.8);
   const [gpsReady, setGpsReady] = useState(false);
   const [liveSyncIssue, setLiveSyncIssue] = useState<string | null>(null);
@@ -171,7 +170,7 @@ export function TripScreen({ onFinish, onCancel }: { onFinish: () => void; onCan
   const maxSpeedRef = useRef(0);
   const distanceRef = useRef(0);
   const eventsRef = useRef<TripEvent[]>([]);
-  const pathRef = useRef<Array<[number, number]>>([]);
+  const pathRef = useRef<[number, number][]>([]);
   const tempMinRef = useRef(99);
   const tempMaxRef = useRef(-99);
   const lastSpeedingRef = useRef(0);

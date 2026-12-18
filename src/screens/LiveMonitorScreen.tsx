@@ -33,7 +33,7 @@ const statusMeta: Record<
   speeding: { label: 'HIZ UYARISI', tone: 'danger' },
 };
 
-const filters: Array<{ key: Filter; label: string }> = [
+const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: 'Tümü' },
   { key: 'driving', label: 'Sürüşte' },
   { key: 'break', label: 'Molada' },

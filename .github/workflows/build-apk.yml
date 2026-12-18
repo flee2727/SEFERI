@@ -17,8 +17,7 @@ permissions:
 
 jobs:
   build:
-    # Use the known-stable Ubuntu 22.04 hosted image for the Android emulator.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,11 +105,15 @@ jobs:
           echo "APK size:"
           stat -c '%n %s bytes' dist/SEFERI-ANDROID-ARM64.apk
           echo "APK package metadata:"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging dist/SEFERI-ANDROID-ARM64.apk | head -n 3
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/aapt" dump badging dist/SEFERI-ANDROID-ARM64.apk > dist/apk-badging.txt
+          head -n 3 dist/apk-badging.txt
+          "$BUILD_TOOLS/apksigner" verify dist/SEFERI-ANDROID-ARM64.apk
           echo "Native ABI contents:"
-          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep '^lib/' | cut -d/ -f2 | sort -u
-          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep -q '^lib/arm64-v8a/'
-          if unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk | grep -Eq '^lib/(x86|x86_64|armeabi-v7a)/'; then
+          unzip -Z1 dist/SEFERI-ANDROID-ARM64.apk > dist/apk-entries.txt
+          grep '^lib/' dist/apk-entries.txt | cut -d/ -f2 | sort -u
+          grep -q '^lib/arm64-v8a/' dist/apk-entries.txt
+          if grep -Eq '^lib/(x86|x86_64|armeabi-v7a)/' dist/apk-entries.txt; then
             echo "Unexpected non-ARM64 native libraries found."
             exit 1
           fi
@@ -142,9 +145,19 @@ jobs:
           cd ..
           test -s android/app/build/outputs/apk/release/app-release.apk
           cp android/app/build/outputs/apk/release/app-release.apk dist/SEFERI-STARTUP-SMOKE-X86_64.apk
-          unzip -Z1 dist/SEFERI-STARTUP-SMOKE-X86_64.apk | grep -q '^lib/x86_64/'
+          unzip -Z1 dist/SEFERI-STARTUP-SMOKE-X86_64.apk > dist/smoke-entries.txt
+          grep -q '^lib/x86_64/' dist/smoke-entries.txt
+      - name: Enable KVM when available
+        run: |
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          else
+            echo 'KVM unavailable; emulator must use the software fallback.'
+          fi
       - name: Install and launch app on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 34
           target: google_apis
@@ -152,20 +165,9 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
+          emulator-boot-timeout: 1800
           script: |
-            set -e
-            adb devices
-            adb install -r dist/SEFERI-STARTUP-SMOKE-X86_64.apk
-            adb logcat -c
-            adb shell monkey -p com.seferi.fleet -c android.intent.category.LAUNCHER 1
-            sleep 25
-            if ! adb shell pidof com.seferi.fleet >/dev/null; then
-              echo "SEFERI process exited after launch. Recent Android crash logs:"
-              adb logcat -d -t 6000 | grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ReactNativeJS|SoLoader|UnsatisfiedLinkError|Process: com.seferi.fleet" || adb logcat -d -t 1200
-              exit 1
-            fi
-            echo "SEFERI stayed alive for 25 seconds after cold launch."
-            adb logcat -d -t 3000 | grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ReactNativeJS|SoLoader|UnsatisfiedLinkError" && exit 1 || true
+            set -euo pipefail; adb devices; adb install -r dist/SEFERI-STARTUP-SMOKE-X86_64.apk; adb logcat -c; adb shell monkey -p com.seferi.fleet -c android.intent.category.LAUNCHER 1; sleep 25; pid="$(adb shell pidof com.seferi.fleet | tr -d '\r' || true)"; adb logcat -d -b crash > dist/startup-crash.log; if [ -z "$pid" ] || grep -q 'Process: com.seferi.fleet,' dist/startup-crash.log; then cat dist/startup-crash.log; adb logcat -d -t 1200; exit 1; fi; adb shell dumpsys activity activities > dist/startup-activities.txt; if ! grep -E '(mResumedActivity|topResumedActivity).*com\.seferi\.fleet/' dist/startup-activities.txt; then cat dist/startup-activities.txt; exit 1; fi; echo "SEFERI stayed alive and resumed for 25 seconds after launch."
 
   firebase-rules:
     name: Firebase Emulator Security Tests

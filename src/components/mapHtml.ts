@@ -2,7 +2,7 @@ import type { MapMarker } from '../types';
 
 export type MapPayload = {
   markers: MapMarker[];
-  path?: Array<[number, number]>;
+  path?: [number, number][];
   center?: [number, number];
   mode?: 'driver' | 'fleet';
 };

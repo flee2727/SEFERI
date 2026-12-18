@@ -12,7 +12,7 @@ import {
   PrimaryButton,
   ScreenBackground,
 } from '../../components/ui';
-import { colors, gradients, radius, shadow } from '../../design/theme';
+import { colors, gradients, radius } from '../../design/theme';
 import {
   daysUntil,
   formatDateShort,

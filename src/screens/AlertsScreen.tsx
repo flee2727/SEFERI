@@ -4,7 +4,6 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import {
   EmptyState,
-  GhostButton,
   GlassCard,
   PageScroll,
   Pill,
@@ -24,7 +23,7 @@ type FilterKey = 'all' | 'utts' | 'fuel' | 'maintenance' | 'violation' | 'status
 
 type ComposeKind = 'violation' | 'status' | 'announcement';
 
-const filters: Array<{ key: FilterKey; label: string }> = [
+const filters: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Tümü' },
   { key: 'utts', label: 'UTTS' },
   { key: 'fuel', label: 'Yakıt' },
